@@ -422,3 +422,67 @@ def test_transfer_validation(gui_base: str) -> None:
 
     status, payload = _json(gui_base, "POST", "/api/transfer", {"mode": "bogus"})
     assert status == 400
+
+
+def test_launcher_scripts_put_src_on_pythonpath() -> None:
+    """Clone launchers must work with a plain system Python (src/ layout)."""
+    root = Path(__file__).resolve().parent.parent
+    bat = (root / "smigrate-gui.bat").read_text(encoding="utf-8")
+    sh = (root / "smigrate-gui.sh").read_text(encoding="utf-8")
+    assert "PYTHONPATH" in bat and "src" in bat
+    assert "PYTHONPATH" in sh and "src" in sh
+
+
+def test_sqlite_int64_wraps_unsigned_stat_ids() -> None:
+    """Python 3.14/Windows ``st_dev`` can exceed SQLite's signed INTEGER."""
+    from session_migrate.catalog import _sqlite_int64
+
+    assert _sqlite_int64(4202889663) == 4202889663
+    assert _sqlite_int64((1 << 63) - 1) == (1 << 63) - 1
+    assert _sqlite_int64(1 << 63) == -(1 << 63)
+    assert _sqlite_int64((1 << 64) - 1) == -1
+    wrapped = _sqlite_int64(13_761_455_986_617_549_247)
+    assert -(1 << 63) <= wrapped < (1 << 63)
+
+
+def test_catalog_refresh_tolerates_huge_stat_ids(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Catalog upserts must not OverflowError on unsigned 64-bit stat ids.
+
+    Regression test: on Python 3.14/Windows the dashboard's catalog refresh
+    failed every root with ``scan_failed`` because the raw ``st_dev`` did
+    not fit in a SQLite INTEGER.
+    """
+    from session_migrate import catalog as catalog_module
+    from session_migrate.jsonl import FileSnapshot
+    from session_migrate.jsonl import file_snapshot as real_file_snapshot
+
+    def huge_snapshot(path: Path) -> FileSnapshot:
+        snap = real_file_snapshot(path)
+        return FileSnapshot(
+            device=13_761_455_986_617_549_247,
+            inode=(1 << 64) - 1,
+            size=snap.size,
+            modified_ns=snap.modified_ns,
+        )
+
+    monkeypatch.setattr(catalog_module, "file_snapshot", huge_snapshot)
+    claude_home = tmp_path / "claude-home"
+    project_dir = claude_home / "projects" / "-work"
+    project_dir.mkdir(parents=True)
+    shutil.copy(FIXTURE, project_dir / f"{FIXTURE_SESSION_ID}.jsonl")
+
+    with catalog_module.Catalog(tmp_path / "catalog.sqlite3") as catalog:
+        first = catalog.refresh(claude_roots=(claude_home,), include_auto=False)
+        # Without the fix this is 1 (scan_failed / OverflowError on insert).
+        # The row lands as "busy" because the faked snapshot intentionally
+        # disagrees with the scanner's own stat identity checks; what matters
+        # here is that it is stored at all, with the wrapped device value.
+        assert first.root_errors == 0
+        row = catalog._connection.execute("SELECT device, inode FROM sessions").fetchone()
+        assert row is not None
+        assert int(row["device"]) == catalog_module._sqlite_int64(13_761_455_986_617_549_247)
+        assert int(row["inode"]) == -1
+        second = catalog.refresh(claude_roots=(claude_home,), include_auto=False)
+        assert second.root_errors == 0

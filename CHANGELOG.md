@@ -11,6 +11,10 @@ here. Native format compatibility is documented separately in
   Import, Transfer, Catalog, Formats, and Activity pages that invoke the
   real CLI in a subprocess. No new runtime dependencies; see
   `docs/gui-dashboard.md`.
+- Fix the clone launchers (`smigrate-gui.bat` / `smigrate-gui.sh`) to put
+  `src/` on `PYTHONPATH`, and wrap unsigned 64-bit Windows `st_dev`/`st_ino`
+  values into SQLite's signed INTEGER range so catalog refresh works on
+  Python 3.14/Windows (previously every root failed with `scan_failed`).
 
 ## 0.13.0 - 2026-11-16
 

@@ -20,14 +20,20 @@ session-migrate-gui            # or the shorthand:
 smigrate-gui
 ```
 
-From a source clone (Python 3.11+, no install needed):
+From a source clone (Python 3.11+), the bundled launchers handle the
+`src/` layout automatically — use them instead of plain
+`python -m session_migrate.gui`, which fails with `ModuleNotFoundError`
+until the package is installed:
 
 ```bash
-python -m session_migrate.gui
 # Windows double-click launcher:
 smigrate-gui.bat
 # Linux/macOS:
 ./smigrate-gui.sh
+# …or with uv (installs the project into its environment first):
+uv run python -m session_migrate.gui
+# …or after `pip install -e .`, plain module mode works too:
+python -m session_migrate.gui
 ```
 
 The console prints its local URL (default `http://127.0.0.1:8765/`) and
@@ -120,6 +126,11 @@ to a fresh temporary directory, and exits non-zero on the first failure.
 
 ## Troubleshooting
 
+- **`ModuleNotFoundError: No module named 'session_migrate'`** — you ran
+  `python -m session_migrate.gui` from a source clone without installing
+  the package. Use `smigrate-gui.bat` / `./smigrate-gui.sh` (they put
+  `src/` on `PYTHONPATH`), `uv run python -m session_migrate.gui`, or
+  `pip install -e .` first.
 - **“Engine unreachable”** — the server process died or the tab outlived
   it. Restart the dashboard command and reload.
 - **Port skipped to a different number** — the printed URL is the one to

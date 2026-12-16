@@ -1175,8 +1175,8 @@ class Catalog:
                 unchanged = bool(
                     previous
                     and previous["status"] != "missing"
-                    and int(previous["device"]) == before.device
-                    and int(previous["inode"]) == before.inode
+                    and int(previous["device"]) == _sqlite_int64(before.device)
+                    and int(previous["inode"]) == _sqlite_int64(before.inode)
                     and int(previous["bytes"]) == before.size
                     and int(previous["modified_ns"]) == before.modified_ns
                     and previous["source_fingerprint"] == getattr(before, "fingerprint", None)
@@ -1544,8 +1544,8 @@ class Catalog:
                 scan.status,
                 scan.reason,
                 scan.records,
-                snapshot.device,
-                snapshot.inode,
+                _sqlite_int64(snapshot.device),
+                _sqlite_int64(snapshot.inode),
                 snapshot.size,
                 snapshot.modified_ns,
                 getattr(snapshot, "fingerprint", None),
@@ -1625,8 +1625,8 @@ class Catalog:
                 scan.status,
                 scan.reason,
                 scan.records,
-                snapshot.device,
-                snapshot.inode,
+                _sqlite_int64(snapshot.device),
+                _sqlite_int64(snapshot.inode),
                 snapshot.size,
                 snapshot.modified_ns,
                 snapshot.fingerprint,
@@ -3281,6 +3281,19 @@ def _normalized_uuid(value: str | None) -> str | None:
 
 def _string(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _sqlite_int64(value: int) -> int:
+    """Wrap an unsigned stat identifier into SQLite's signed INTEGER range.
+
+    Python 3.14 on Windows reports ``st_dev`` as an unsigned 64-bit volume
+    identifier that can exceed ``2**63 - 1``; sqlite3 rejects such values
+    with ``OverflowError``. Two's-complement wrapping preserves equality
+    comparisons while keeping the stored value in range. Values already in
+    range (the norm on Linux and older Pythons) are returned unchanged.
+    """
+    value = int(value)
+    return value - (1 << 64) if value >= (1 << 63) else value
 
 
 def _bounded(value: str | None, limit: int) -> str | None:
