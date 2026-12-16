@@ -10,6 +10,11 @@ Run with the dashboard server already running, e.g.::
 
 Exits non-zero on the first failed assertion. Screenshots are written to
 the directory given by $SMIGRATE_E2E_OUT (default: a temp folder).
+
+The quick-transfer step performs a real transfer, so point CODEX_HOME at
+a throwaway directory in the server's environment before launching (the
+helper inherits your shell environment) to keep your real agent homes
+clean.
 """
 
 from __future__ import annotations
@@ -103,23 +108,52 @@ def main() -> int:
             ("catalog", "Catalog"),
             ("formats", "Formats"),
             ("activity", "Activity"),
-            ("overview", "Overview"),
+            ("overview", "Transfer a session"),
         ]:
             page.locator(f'[data-nav="{page_id}"]').click()
             page.locator(f'[data-page="{page_id}"]').wait_for(state="visible")
             check(page.locator("#page-title").inner_text() == title, f"nav opens {title}")
 
-        # ---- overview route picker ------------------------------------
+        # ---- quick transfer on the first page ---------------------------
+        # Point the dashboard at the seeded catalog, then walk the simple
+        # flow: source harness -> session list -> destination -> Transfer.
         page.locator('[data-nav="overview"]').click()
-        page.locator("#overview-route-source").select_option("pi")
-        page.locator("#overview-route-target").select_option("claude")
+        check(page.locator(".route-packet").count() == 0, "no animated packet dot anymore")
         check(
-            "Pi (pi) → Claude Code (claude)"
-            in page.locator("#overview-route-summary").inner_text(),
-            "route summary updates",
+            page.locator("#quick-source-formats .quick-chip").count() == 18,
+            "18 source harness chips",
         )
-        page.locator("#btn-overview-convert").click()
-        check(page.locator("#convert-to").input_value() == "claude", "overview feeds convert")
+        check(
+            page.locator("#quick-target-formats .quick-chip").count() == 18,
+            "18 destination harness chips",
+        )
+        page.locator("#settings-catalog-path").fill(str(catalog_db))
+        page.locator("#btn-settings-save").click()
+        page.locator('#quick-source-formats button[value="claude"]').click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#quick-sessions-list .quick-session').length === 1",
+            timeout=60_000,
+        )
+        check(True, "quick flow lists the seeded claude session")
+        sessions_text = page.locator("#quick-sessions-list").inner_text()
+        check(SESSION_ID[:8] in sessions_text, "session row shows the session id")
+        page.locator("#quick-sessions-list .quick-session input").first.check()
+        page.locator('#quick-target-formats button[value="codex"]').click()
+        transfer_btn = page.locator("#btn-quick-transfer")
+        check(transfer_btn.is_enabled(), "transfer button enables after picking a session")
+        check("Codex (codex)" in transfer_btn.inner_text(), "transfer button names the target")
+        page.screenshot(path=str(OUT_DIR / "01-overview-quick.png"), full_page=True)
+        transfer_btn.click()
+        page.locator("#quick-result").wait_for(state="visible", timeout=120_000)
+        quick_result = page.locator("#quick-result").inner_text()
+        check("Transfer complete" in quick_result, "quick transfer completes")
+        check("New session ID" in quick_result, "quick transfer shows the new session id")
+        codex_home_env = os.environ.get("CODEX_HOME")
+        if codex_home_env:
+            installed = list(Path(codex_home_env).rglob("*.jsonl"))
+            check(len(installed) >= 1, "quick transfer installed a codex session file")
+        else:
+            print("WARN CODEX_HOME not set; quick transfer used the default codex home")
 
         # ---- formats page ---------------------------------------------
         page.locator('[data-nav="formats"]').click()
@@ -289,10 +323,13 @@ def main() -> int:
         mobile = context.new_page()
         mobile.set_viewport_size({"width": 390, "height": 844})
         mobile.goto(BASE_URL, wait_until="networkidle")
+        mobile.wait_for_timeout(600)
+        overflow = mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        check(overflow <= 1, f"mobile first page has no horizontal overflow (overflow={overflow})")
         mobile.locator('[data-nav="catalog"]').click()
         mobile.wait_for_timeout(400)
         overflow = mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-        check(overflow <= 1, f"mobile has no horizontal overflow (overflow={overflow})")
+        check(overflow <= 1, f"mobile catalog has no horizontal overflow (overflow={overflow})")
         mobile.screenshot(path=str(OUT_DIR / "06-mobile-catalog.png"), full_page=True)
 
         context.close()

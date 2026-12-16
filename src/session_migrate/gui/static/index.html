@@ -20,7 +20,7 @@
     </div>
     <nav class="nav" id="main-nav">
       <button type="button" class="nav-item is-active" data-nav="overview" aria-current="page">
-        <span class="nav-dot" aria-hidden="true"></span>Overview</button>
+        <span class="nav-dot" aria-hidden="true"></span>Quick Transfer</button>
       <button type="button" class="nav-item" data-nav="inspect">
         <span class="nav-dot" aria-hidden="true"></span>Inspect</button>
       <button type="button" class="nav-item" data-nav="convert">
@@ -57,88 +57,64 @@
   <main class="main" id="main" tabindex="-1">
     <header class="topbar">
       <div>
-        <h1 id="page-title">Overview</h1>
-        <p id="page-subtitle">Move a coding-agent session to another harness —
-          without touching the terminal.</p>
+        <h1 id="page-title">Transfer a session</h1>
+        <p id="page-subtitle">Pick your harness, choose a session, pick the
+          destination — then transfer.</p>
       </div>
       <div class="topbar-actions">
         <span class="pill" id="pill-version">engine —</span>
-        <span class="pill pill-accent" id="pill-formats">18 formats · 324 routes</span>
       </div>
     </header>
 
-    <!-- ============ OVERVIEW ============ -->
+    <!-- ============ OVERVIEW / QUICK TRANSFER ============ -->
     <section class="page is-active" data-page="overview" aria-labelledby="page-title">
-      <div class="route-panel">
-        <div class="route-head">
-          <h2>The relay lane</h2>
-          <p>Pick a source and a destination. The same session, resumed natively
-             in the other tool. The source file is never modified.</p>
-        </div>
-        <div class="route-diagram" aria-label="Session route preview">
-          <div class="route-end">
-            <label class="field-label" for="overview-route-source">From</label>
-            <select id="overview-route-source" class="format-select"></select>
-          </div>
-          <div class="route-track" aria-hidden="true">
-            <span class="route-line"></span>
-            <span class="route-packet"></span>
-            <span class="route-arrow">→</span>
-          </div>
-          <div class="route-end">
-            <label class="field-label" for="overview-route-target">To</label>
-            <select id="overview-route-target" class="format-select"></select>
-          </div>
-        </div>
-        <p class="route-summary" id="overview-route-summary" role="status"></p>
-        <div class="route-cta">
-          <button type="button" class="btn btn-primary" id="btn-overview-convert">
-            Convert this route</button>
-          <button type="button" class="btn btn-secondary" id="btn-overview-import">
-            Import this route instead</button>
-          <button type="button" class="btn btn-secondary" id="btn-overview-inspect">
-            Inspect a file first</button>
-        </div>
-      </div>
+      <div class="quick-wrap">
+        <section class="quick-step panel" aria-labelledby="quick-step1">
+          <h2 id="quick-step1"><span class="step-num" aria-hidden="true">1</span>
+            Your current harness</h2>
+          <div id="quick-source-formats" class="quick-formats" role="group"
+               aria-label="Source harness"></div>
+        </section>
 
-      <div class="overview-grid">
-        <div class="panel">
-          <h2>Start here</h2>
-          <ol class="steps">
-            <li><strong>Inspect</strong> a transcript to confirm its format and
-              structure — no message text is printed.</li>
-            <li><strong>Convert</strong> it to a standalone file, or
-              <strong>Import</strong> it straight into the target tool
-              (dry-run first).</li>
-            <li>Resume it in the target harness with its native command.</li>
-          </ol>
-          <div class="quick-actions">
-            <button type="button" class="quick-link" data-goto="inspect">Inspect a session →</button>
-            <button type="button" class="quick-link" data-goto="catalog">Browse the catalog →</button>
-            <button type="button" class="quick-link" data-goto="transfer">Transfer by title or ID →</button>
+        <section class="quick-step panel" aria-labelledby="quick-step2">
+          <div class="quick-step-head">
+            <h2 id="quick-step2"><span class="step-num" aria-hidden="true">2</span>
+              Choose a session</h2>
+            <button type="button" class="btn btn-secondary btn-small"
+                    id="btn-quick-refresh">Refresh sessions</button>
           </div>
-        </div>
-        <div class="panel">
-          <h2>What survives the trip</h2>
-          <ul class="survives">
-            <li><span class="mark ok">✓</span> User and assistant messages, in order</li>
-            <li><span class="mark ok">✓</span> Tool calls and results where both sides support them</li>
-            <li><span class="mark ok">✓</span> A resumable native session with a new ID</li>
-            <li><span class="mark no">—</span> Private or signed thinking traces (never moved)</li>
-            <li><span class="mark no">—</span> Auth, hooks, policies and runtime config</li>
-          </ul>
-          <p class="hint">Every omission is counted in a content-free manifest
-            shown in the result panel after each run.</p>
-        </div>
-      </div>
+          <label class="visually-hidden" for="quick-sessions-filter">Filter sessions</label>
+          <input id="quick-sessions-filter" type="search"
+                 placeholder="Filter by title or ID…">
+          <p id="quick-sessions-loading" class="quick-status">Loading sessions…</p>
+          <div id="quick-sessions-list" class="quick-sessions" role="radiogroup"
+               aria-label="Sessions"></div>
+          <p id="quick-sessions-empty" class="quick-status" hidden>
+            No sessions found for this harness yet. Click
+            <strong>Refresh sessions</strong> to scan your agent homes.</p>
+          <div id="quick-sessions-error" class="error-box" hidden></div>
+        </section>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Recent activity</h2>
-          <button type="button" class="btn btn-ghost btn-small" data-goto="activity">
-            Open activity log</button>
+        <section class="quick-step panel" aria-labelledby="quick-step3">
+          <h2 id="quick-step3"><span class="step-num" aria-hidden="true">3</span>
+            Destination harness</h2>
+          <div id="quick-target-formats" class="quick-formats" role="group"
+               aria-label="Destination harness"></div>
+        </section>
+
+        <div class="quick-action">
+          <p id="quick-summary" class="quick-summary" role="status">
+            Select a session to continue.</p>
+          <button type="button" class="btn btn-primary btn-quick"
+                  id="btn-quick-transfer" disabled>Select a session first</button>
+          <p class="hint">Creates a new native session in the destination
+            harness. Your source session is never modified, and existing
+            sessions are never overwritten. Warnings, if any, are shown
+            after the transfer.</p>
         </div>
-        <div id="overview-activity"></div>
+
+        <div id="quick-result" class="panel" hidden aria-live="polite"></div>
+        <div id="quick-error" class="error-box" hidden></div>
       </div>
     </section>
 

@@ -53,7 +53,7 @@ Press `Ctrl+C` to stop.
 
 | Page | What it does | CLI equivalent |
 | --- | --- | --- |
-| Overview | Visual source → target route picker (all 324 routes) and quick actions | — |
+| Quick Transfer (first page) | Three steps and one button: pick your current harness, choose a session from its list, pick the destination harness, transfer | `catalog list` + `transfer --catalog-id` |
 | Inspect | Structural summary of a transcript: format, records, roles, tool counts, hashes. Never prints message text | `inspect --json` |
 | Convert | Write a standalone target file plus its `.session-migrate.json` manifest; asks before writing | `convert` |
 | Import | Install into the target tool's native store. **Dry-run is on by default**; a real install asks for confirmation | `import` |
@@ -65,6 +65,13 @@ Press `Ctrl+C` to stop.
 Results show the new session ID, output and manifest paths (with copy
 buttons), warning lists, and dropped/transformed-event counts — the same
 content-free manifest data the CLI prints.
+
+The landing page is deliberately minimal: **1** pick your current harness,
+**2** pick one of its sessions (use *Refresh sessions* if the list is
+empty — it rescans your agent homes), **3** pick the destination harness,
+then press the single Transfer button. It performs a real transfer (no
+dry-run on this page; the Transfer page below keeps the dry-run-first
+workflow for careful work).
 
 ## Safety model
 

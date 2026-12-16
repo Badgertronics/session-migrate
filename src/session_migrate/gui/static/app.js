@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
 const PAGE_META = {
-  overview: ["Overview", "Move a coding-agent session to another harness — without touching the terminal."],
+  overview: ["Transfer a session", "Pick your harness, choose a session, pick the destination — then transfer."],
   inspect: ["Inspect", "Confirm a transcript’s format and structure before you move it."],
   convert: ["Convert", "Write a standalone target file plus a content-free manifest."],
   import: ["Import", "Install a converted session into the target tool’s native store."],
@@ -25,8 +25,6 @@ const FALLBACK_FORMATS = [
 ].map(([id, label]) => ({ id, label, source: true, target: true, note: "" }));
 
 const SELECT_CONFIG = {
-  "overview-route-source": { list: "source", empty: null, value: "claude" },
-  "overview-route-target": { list: "target", empty: null, value: "codex" },
   "inspect-format": { list: "source", empty: "Auto-detect", value: "" },
   "convert-format": { list: "source", empty: "Auto-detect", value: "" },
   "convert-to": { list: "target", empty: null, value: "codex" },
@@ -121,9 +119,7 @@ function renderHistory() {
   const renderInto = (root, limit) => {
     if (!root) return;
     if (items.length === 0) {
-      root.innerHTML = root.id === "overview-activity"
-        ? '<p class="hint">No operations yet — inspect or convert a session to see it here.</p>'
-        : "";
+      root.innerHTML = "";
       return;
     }
     root.innerHTML = items.slice(0, limit).map((item) => `
@@ -138,7 +134,6 @@ function renderHistory() {
       </div>`).join("");
   };
   renderInto($("activity-list"), 50);
-  renderInto($("overview-activity"), 5);
   $("activity-empty").hidden = items.length !== 0;
 }
 
@@ -216,33 +211,175 @@ function populateSelects(formats) {
       ? previous : cfg.value;
     select.value = wanted ?? "";
   }
-  updateRouteSummary();
+  renderQuickChips();
+  updateQuickSummary();
   renderFormats($("formats-filter").value || "");
 }
 
-function updateRouteSummary() {
-  const source = $("overview-route-source")?.value || "";
-  const target = $("overview-route-target")?.value || "";
-  const el = $("overview-route-summary");
-  if (!el || !source || !target) return;
-  const same = source === target;
-  el.textContent = same
-    ? `${fmtLabel(source)} → ${fmtLabel(target)} · same-format portable rewrite (new session)`
-    : `${fmtLabel(source)} → ${fmtLabel(target)} · 1 of 324 ordered routes`;
+/* ---------------- quick transfer (first page) ----------------
+   Three steps, nothing else: pick source harness → pick a session from
+   its catalog list → pick destination harness → one Transfer button. */
+let quickSource = "claude";
+let quickTarget = "codex";
+let quickSessions = [];
+let quickSelectedId = null;
+
+function renderQuickChips() {
+  const make = (containerId, selected, kind, onPick) => {
+    const box = $(containerId);
+    if (!box) return;
+    const formats = formatsCache.filter((f) =>
+      kind === "source" ? f.source : f.target);
+    box.innerHTML = formats.map((f) => {
+      const isSelected = f.id === selected;
+      return `<button type="button" class="quick-chip${isSelected ? " is-selected" : ""}"` +
+        ` data-quick-kind="${kind}" value="${esc(f.id)}" aria-pressed="${isSelected}">` +
+        `${esc(f.label)}<span class="chip-id">${esc(f.id)}</span></button>`;
+    }).join("");
+    box.querySelectorAll(".quick-chip").forEach((btn) =>
+      btn.addEventListener("click", () => onPick(btn.value)));
+  };
+  make("quick-source-formats", quickSource, "source", setQuickSource);
+  make("quick-target-formats", quickTarget, "target", setQuickTarget);
 }
-$("overview-route-source").addEventListener("change", updateRouteSummary);
-$("overview-route-target").addEventListener("change", updateRouteSummary);
-$("btn-overview-convert").addEventListener("click", () => {
-  $("convert-format").value = $("overview-route-source").value;
-  $("convert-to").value = $("overview-route-target").value;
-  navigate("convert");
+
+function setQuickSource(id) {
+  if (!id || id === quickSource) { renderQuickChips(); return; }
+  quickSource = id;
+  quickSelectedId = null;
+  renderQuickChips();
+  updateQuickSummary();
+  loadQuickSessions();
+}
+
+function setQuickTarget(id) {
+  if (!id) return;
+  quickTarget = id;
+  renderQuickChips();
+  updateQuickSummary();
+}
+
+function selectedQuickSession() {
+  return quickSessions.find((e) => e.catalog_id === quickSelectedId) || null;
+}
+
+function updateQuickSummary() {
+  const btn = $("btn-quick-transfer");
+  const summary = $("quick-summary");
+  if (!btn || !summary) return;
+  const entry = selectedQuickSession();
+  if (!entry) {
+    btn.disabled = true;
+    btn.textContent = "Select a session first";
+    summary.textContent = quickSessions.length
+      ? "Choose a session above, then pick a destination."
+      : "Choose your harness and refresh the session list.";
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = `Transfer to ${fmtLabel(quickTarget)}`;
+  const title = entry.title || entry.session_id || entry.filename_session_id || "session";
+  summary.textContent = `${fmtLabel(quickSource)} → ${fmtLabel(quickTarget)} · ${title}`;
+}
+
+function renderQuickSessions() {
+  const list = $("quick-sessions-list");
+  if (!list) return;
+  const filter = ($("quick-sessions-filter")?.value || "").trim().toLowerCase();
+  const filtered = filter
+    ? quickSessions.filter((e) => [e.title, e.session_id, e.filename_session_id, e.catalog_id]
+        .some((v) => String(v || "").toLowerCase().includes(filter)))
+    : quickSessions;
+  list.innerHTML = filtered.map((entry) => {
+    const title = entry.title || entry.session_id || entry.filename_session_id || "Untitled session";
+    const meta = [entry.session_id || entry.filename_session_id,
+      entry.started_at ? new Date(entry.started_at).toLocaleString() : null,
+      entry.kind, entry.status].filter(Boolean).join(" · ");
+    const checked = entry.catalog_id === quickSelectedId ? " checked" : "";
+    return `<label class="quick-session">` +
+      `<input type="radio" name="quick-session" value="${esc(entry.catalog_id)}"${checked}>` +
+      `<span><span class="quick-session-title">${esc(title)}</span>` +
+      `<span class="quick-session-meta">${esc(meta)}</span></span></label>`;
+  }).join("");
+  const empty = $("quick-sessions-empty");
+  if (quickSessions.length === 0) {
+    empty.hidden = false;
+    empty.textContent = `No ${fmtLabel(quickSource)} sessions found yet. ` +
+      "Click “Refresh sessions” to scan your agent homes.";
+  } else if (filtered.length === 0) {
+    empty.hidden = false;
+    empty.textContent = "No sessions match your filter.";
+  } else {
+    empty.hidden = true;
+  }
+}
+
+function showQuickSessionsError(err) {
+  const box = $("quick-sessions-error");
+  if (!box) return;
+  box.hidden = false;
+  box.innerHTML = `<strong>Could not load sessions</strong><span>${esc(err.message)}</span>` +
+    (err.detail
+      ? `<details><summary>Engine output</summary><pre>${esc(err.detail)}</pre></details>`
+      : "");
+}
+
+async function loadQuickSessions() {
+  const loading = $("quick-sessions-loading");
+  const error = $("quick-sessions-error");
+  if (loading) loading.hidden = false;
+  if (error) { error.hidden = true; error.innerHTML = ""; }
+  try {
+    const payload = await apiPost("/api/catalog/list", withCatalog({
+      format: quickSource, limit: 200,
+    }));
+    quickSessions = Array.isArray(payload.data) ? payload.data : [];
+    if (quickSelectedId &&
+        !quickSessions.some((e) => e.catalog_id === quickSelectedId)) {
+      quickSelectedId = null;
+    }
+    renderQuickSessions();
+  } catch (err) {
+    quickSessions = [];
+    renderQuickSessions();
+    showQuickSessionsError(err);
+  } finally {
+    if (loading) loading.hidden = true;
+    updateQuickSummary();
+  }
+}
+
+$("quick-sessions-list")?.addEventListener("change", (event) => {
+  if (event.target.name === "quick-session") {
+    quickSelectedId = event.target.value;
+    updateQuickSummary();
+  }
 });
-$("btn-overview-import").addEventListener("click", () => {
-  $("import-format").value = $("overview-route-source").value;
-  $("import-to").value = $("overview-route-target").value;
-  navigate("import");
+$("quick-sessions-filter")?.addEventListener("input", renderQuickSessions);
+$("btn-quick-refresh")?.addEventListener("click", async () => {
+  setBusy($("btn-quick-refresh"), true, "Refreshing…");
+  try {
+    await apiPost("/api/catalog/refresh", withCatalog({ validate: false }));
+    toast("Session list refreshed.");
+    await loadQuickSessions();
+  } catch (err) {
+    showQuickSessionsError(err);
+    toast(`Refresh failed: ${err.message}`, "error");
+  } finally {
+    setBusy($("btn-quick-refresh"), false);
+  }
 });
-$("btn-overview-inspect").addEventListener("click", () => navigate("inspect"));
+$("btn-quick-transfer")?.addEventListener("click", async () => {
+  const entry = selectedQuickSession();
+  if (!entry) return;
+  await runOperation({
+    button: $("btn-quick-transfer"), prefix: "quick", op: "Transfer",
+    fn: () => apiPost("/api/transfer", withCatalog({
+      mode: "catalog_id", catalog_id: entry.catalog_id,
+      to: quickTarget, dry_run: false,
+    })),
+  });
+});
 
 /* ---------------- busy + result rendering ---------------- */
 function setBusy(button, busy, busyText = "Working…") {
@@ -853,8 +990,7 @@ function renderFormats(filterText = "") {
       $("convert-format").value = btn.dataset.formatSource;
       $("import-format").value = btn.dataset.formatSource;
       $("transfer-from").value = btn.dataset.formatSource;
-      $("overview-route-source").value = btn.dataset.formatSource;
-      updateRouteSummary();
+      setQuickSource(btn.dataset.formatSource);
       toast(`${fmtLabel(btn.dataset.formatSource)} set as a source format.`);
     }));
   grid.querySelectorAll("[data-format-target]").forEach((btn) =>
@@ -862,8 +998,7 @@ function renderFormats(filterText = "") {
       $("convert-to").value = btn.dataset.formatTarget;
       $("import-to").value = btn.dataset.formatTarget;
       $("transfer-to").value = btn.dataset.formatTarget;
-      $("overview-route-target").value = btn.dataset.formatTarget;
-      updateRouteSummary();
+      setQuickTarget(btn.dataset.formatTarget);
       toast(`${fmtLabel(btn.dataset.formatTarget)} set as a target format.`);
     }));
 }
@@ -876,6 +1011,7 @@ $("btn-settings-save").addEventListener("click", () => {
   renderCatalogRows([]);
   setCatalogStatus("Catalog database changed — use List all or Refresh catalog.");
   loadCatalogRoots();
+  loadQuickSessions();
   toast(value ? "Catalog database setting saved in this browser." : "Using the default catalog database.");
 });
 $("btn-activity-clear").addEventListener("click", async () => {
@@ -894,7 +1030,7 @@ $("btn-activity-clear").addEventListener("click", async () => {
   populateSelects(FALLBACK_FORMATS);
   renderHistory();
   setTransferMode("catalog_id");
-  updateRouteSummary();
+  updateQuickSummary();
 
   fetch("/api/health")
     .then((r) => r.json())
@@ -912,4 +1048,5 @@ $("btn-activity-clear").addEventListener("click", async () => {
     });
 
   loadCatalogRoots();
+  loadQuickSessions();
 })();

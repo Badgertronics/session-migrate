@@ -11,6 +11,10 @@ here. Native format compatibility is documented separately in
   Import, Transfer, Catalog, Formats, and Activity pages that invoke the
   real CLI in a subprocess. No new runtime dependencies; see
   `docs/gui-dashboard.md`.
+- Replace the dashboard landing page (and remove its animated route
+  graphic) with a simple three-step Quick Transfer: pick the source
+  harness, choose a session from its catalog list, pick the destination
+  harness, and transfer with one button.
 - Fix the clone launchers (`smigrate-gui.bat` / `smigrate-gui.sh`) to put
   `src/` on `PYTHONPATH`, and wrap unsigned 64-bit Windows `st_dev`/`st_ino`
   values into SQLite's signed INTEGER range so catalog refresh works on

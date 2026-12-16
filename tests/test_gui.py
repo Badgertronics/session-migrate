@@ -97,12 +97,18 @@ def test_index_and_static_assets(gui_base: str) -> None:
         "formats-grid",
         "btn-catalog-refresh",
         'data-nav="transfer"',
+        "quick-source-formats",
+        "quick-sessions-list",
+        "quick-target-formats",
+        "btn-quick-transfer",
     ):
         assert marker in html
+    assert "route-packet" not in html
     for asset, needle in (("/static/app.css", ".sidebar"), ("/static/app.js", "navigate")):
         status, _ctype, raw = _request(gui_base, "GET", asset)
         assert status == 200
         assert needle in raw.decode()
+        assert "packet" not in raw.decode()
 
 
 def test_static_traversal_and_unknown_routes_404(gui_base: str) -> None:
