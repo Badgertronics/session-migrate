@@ -1884,6 +1884,11 @@ def _invoke_opencode_import(
     cli: Path, bundle_path: Path, environ: Mapping[str, str], *, cwd: Path | None = None
 ) -> None:
     if opencode.is_v2(_opencode_version(cli, environ)):
+        # The v2 CLI rejects a --directory that does not exist on this
+        # machine (LocationNotFoundError). Conversion already warns with
+        # cwd_not_directory and keeps the intended path in the manifest,
+        # so fall back to the current directory instead of failing here.
+        directory = cwd if cwd is not None and cwd.is_dir() else Path.cwd()
         result = _run_opencode(
             [
                 str(cli),
@@ -1891,7 +1896,7 @@ def _invoke_opencode_import(
                 "import",
                 str(bundle_path),
                 "--directory",
-                str(cwd or Path.cwd()),
+                str(directory),
                 "--standalone",
             ],
             environ,
@@ -2136,6 +2141,11 @@ def _write_reserved_file(
 
 
 def _fsync_directory(path: Path) -> None:
+    # Windows cannot os.open() a directory, so no directory flush is attempted
+    # there. File data is still fsynced; crash durability of the new directory
+    # entry is left to the platform (Windows caches filesystem metadata).
+    if os.name == "nt":
+        return
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
         os.fsync(descriptor)
@@ -2157,7 +2167,13 @@ def _unlink_if_identity_matches(path: Path, identity: tuple[int, int]) -> None:
     except FileNotFoundError:
         return
     if stat.S_ISREG(current.st_mode) and (current.st_dev, current.st_ino) == identity:
-        path.unlink()
+        try:
+            path.unlink()
+        except OSError:
+            # Best-effort cleanup: on Windows a still-open reservation guard
+            # makes unlink fail with WinError 32. That must never mask the
+            # original error being handled by the caller.
+            return
 
 
 def _open_identity_guard(path: Path, identity: tuple[int, int], *, writable: bool = False) -> int:

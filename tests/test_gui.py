@@ -492,3 +492,40 @@ def test_catalog_refresh_tolerates_huge_stat_ids(
         assert int(row["inode"]) == -1
         second = catalog.refresh(claude_roots=(claude_home,), include_auto=False)
         assert second.root_errors == 0
+
+
+def test_directory_fsync_helpers_tolerate_windows(tmp_path: Path) -> None:
+    """``_fsync_directory`` must not ``os.open`` a directory on Windows.
+
+    Regression test: transferring a session to OpenCode (or Kilo/Hermes)
+    on Windows crashed with ``PermissionError`` when finalizing the
+    manifest, because two of the three ``_fsync_directory`` copies lacked
+    the ``os.name == "nt"`` guard the jsonl copy already had.
+    """
+    from session_migrate.conversion import _fsync_directory as conversion_fsync
+    from session_migrate.formats.devin import _fsync_directory as devin_fsync
+    from session_migrate.jsonl import _fsync_directory as jsonl_fsync
+
+    for fsync_directory in (conversion_fsync, devin_fsync, jsonl_fsync):
+        fsync_directory(tmp_path)  # must not raise
+
+
+def test_unlink_if_identity_matches_never_masks_errors(tmp_path: Path) -> None:
+    """Cleanup unlink of a still-open file must not raise (WinError 32)."""
+    import os
+
+    from session_migrate.conversion import _unlink_if_identity_matches
+
+    target = tmp_path / "reserved.json"
+    target.write_bytes(b"{}")
+    info = target.lstat()
+    identity = (info.st_dev, info.st_ino)
+    descriptor = os.open(target, os.O_RDONLY)
+    try:
+        _unlink_if_identity_matches(target, identity)  # must not raise
+        if os.name == "nt":
+            assert target.exists()  # still open; removal deferred silently
+    finally:
+        os.close(descriptor)
+    _unlink_if_identity_matches(target, identity)
+    assert not target.exists()

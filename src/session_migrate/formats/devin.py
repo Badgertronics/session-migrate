@@ -1475,6 +1475,11 @@ def _check_safe_existing_prefix(path: Path) -> None:
 
 
 def _fsync_directory(path: Path) -> None:
+    # Windows cannot os.open() a directory, so no directory flush is attempted
+    # there. File data is still fsynced; crash durability of the new directory
+    # entry is left to the platform (Windows caches filesystem metadata).
+    if os.name == "nt":
+        return
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
         os.fsync(descriptor)
@@ -1488,7 +1493,11 @@ def _unlink_if_same_file(path: Path, identity: tuple[int, int]) -> None:
     except FileNotFoundError:
         return
     if stat.S_ISREG(current.st_mode) and (current.st_dev, current.st_ino) == identity:
-        path.unlink()
+        try:
+            path.unlink()
+        except OSError:
+            # Best-effort cleanup; never mask the error being handled.
+            return
         _fsync_directory(path.parent)
 
 

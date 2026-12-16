@@ -318,6 +318,27 @@ def test_v2_cli_commands_and_conflict_not_success(tmp_path, monkeypatch):
     assert calls[0][-3:] == ["--directory", str(tmp_path), "--standalone"]
 
 
+def test_v2_import_falls_back_when_cwd_is_missing(tmp_path, monkeypatch):
+    """A cwd that does not exist on this machine must not crash the v2 CLI.
+
+    Regression test: conversion only warns (cwd_not_directory), but the
+    OpenCode v2 import used to fail with LocationNotFoundError.
+    """
+    import subprocess
+
+    monkeypatch.setattr(conversion, "_opencode_version", lambda *args: "2.0.23")
+    calls = []
+
+    def run(command, environ):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, "Imported session: ses_abc\n", "")
+
+    monkeypatch.setattr(conversion, "_run_opencode", run)
+    missing = tmp_path / "does-not-exist"
+    conversion._invoke_opencode_import(Path("opencode"), tmp_path / "bundle.json", {}, cwd=missing)
+    assert calls[0][calls[0].index("--directory") + 1] == str(Path.cwd())
+
+
 def test_native_v2_isolated_import_export_dry_run_and_collision(tmp_path):
     """Opt-in actual native CLI integration; only synthetic fixture data."""
     import os

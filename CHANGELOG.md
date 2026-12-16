@@ -15,6 +15,14 @@ here. Native format compatibility is documented separately in
   graphic) with a simple three-step Quick Transfer: pick the source
   harness, choose a session from its catalog list, pick the destination
   harness, and transfer with one button.
+- Fix importing into OpenCode (and Kilo/Hermes/Devin) on Windows: two
+  `_fsync_directory` copies opened the manifest directory, which Windows
+  forbids (`PermissionError`), so a successful native import crashed while
+  finalizing its manifest. All copies now share the jsonl module's
+  `os.name == "nt"` guard, best-effort cleanup no longer masks the original
+  error with WinError 32, and the OpenCode v2 import falls back to the
+  current directory when the target cwd does not exist on this machine
+  (previously `LocationNotFoundError` after only a warning).
 - Fix the clone launchers (`smigrate-gui.bat` / `smigrate-gui.sh`) to put
   `src/` on `PYTHONPATH`, and wrap unsigned 64-bit Windows `st_dev`/`st_ino`
   values into SQLite's signed INTEGER range so catalog refresh works on

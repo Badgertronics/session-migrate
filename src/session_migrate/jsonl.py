@@ -237,7 +237,11 @@ def _unlink_if_same_file(path: Path, identity: tuple[int, int]) -> None:
         return
     if not stat.S_ISREG(current.st_mode) or (current.st_dev, current.st_ino) != identity:
         return
-    path.unlink()
+    try:
+        path.unlink()
+    except OSError:
+        # Best-effort cleanup; never mask the error being handled.
+        return
     _fsync_directory(path.parent)
 
 
