@@ -86,6 +86,25 @@ smigrate catalog search "checkout api" --include-paths
 `catalog refresh` is exhaustive inside the default, environment-selected,
 registered, and explicitly discovered roots. It does not crawl your whole disk.
 
+## Graphical dashboard (Badgertronics fork)
+
+Prefer clicking over typing? This fork adds a local, desktop-like web
+console — **Session Migrate Console** — that wraps the same CLI engine:
+
+```bash
+smigrate-gui        # or: session-migrate-gui / python -m session_migrate.gui
+```
+
+It opens `http://127.0.0.1:8765/` with pages for Inspect, Convert, Import
+(dry-run by default), Transfer, a searchable Catalog, all eighteen
+Formats, and an Activity log. It listens on loopback only, needs no extra
+dependencies, and works fully offline. See
+[docs/gui-dashboard.md](docs/gui-dashboard.md).
+
+<p align="center">
+  <img src="docs/assets/gui-dashboard.png" alt="Session Migrate Console dashboard overview" width="860">
+</p>
+
 ## Give it to your coding agent
 
 Choose the route on the [project website](https://session-migrate.github.io/),
@@ -166,6 +185,7 @@ resumable native session.
 ## More
 
 - [CLI reference](https://github.com/xhluca/session-migrate/blob/main/docs/cli-reference.md)
+- [Graphical dashboard](docs/gui-dashboard.md) (this fork)
 - [Coding-agent instruction](https://github.com/xhluca/session-migrate/blob/main/docs/coding-agent-instruction.md)
 - [Session catalog](https://github.com/xhluca/session-migrate/blob/main/docs/session-catalog.md)
 - [Compatibility details](https://github.com/xhluca/session-migrate/blob/main/docs/format-compatibility.md)

@@ -55,6 +55,8 @@ Issues = "https://github.com/xhluca/session-migrate/issues"
 [project.scripts]
 session-migrate = "session_migrate.cli:main"
 smigrate = "session_migrate.cli:main"
+session-migrate-gui = "session_migrate.gui.server:main"
+smigrate-gui = "session_migrate.gui.server:main"
 
 [dependency-groups]
 dev = [

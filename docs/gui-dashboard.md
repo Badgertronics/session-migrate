@@ -1,0 +1,138 @@
+# Graphical dashboard (Session Migrate Console)
+
+A desktop-like local web dashboard for `session-migrate`, added by the
+[Badgertronics fork](https://github.com/Badgertronics/session-migrate) of
+[xhluca/session-migrate](https://github.com/xhluca/session-migrate). It lets
+you do everything the terminal tool does — inspect, convert, import,
+transfer, and browse the session catalog — from a graphical interface,
+without learning CLI flags.
+
+The dashboard has **no runtime dependencies** beyond the existing
+`session-migrate` package (Python standard library only) and works fully
+offline.
+
+## Run it
+
+Installed package:
+
+```bash
+session-migrate-gui            # or the shorthand:
+smigrate-gui
+```
+
+From a source clone (Python 3.11+, no install needed):
+
+```bash
+python -m session_migrate.gui
+# Windows double-click launcher:
+smigrate-gui.bat
+# Linux/macOS:
+./smigrate-gui.sh
+```
+
+The console prints its local URL (default `http://127.0.0.1:8765/`) and
+opens it in your browser. If the preferred port is busy it walks upward to
+the next free port. Options:
+
+```text
+--host HOST     loopback only (127.0.0.1, localhost, ::1); default 127.0.0.1
+--port PORT     preferred port (default 8765; 0 = pick a free port)
+--timeout SECS  per-operation timeout (default 300)
+--no-browser    print the URL without opening a browser tab
+```
+
+Press `Ctrl+C` to stop.
+
+## Pages
+
+| Page | What it does | CLI equivalent |
+| --- | --- | --- |
+| Overview | Visual source → target route picker (all 324 routes) and quick actions | — |
+| Inspect | Structural summary of a transcript: format, records, roles, tool counts, hashes. Never prints message text | `inspect --json` |
+| Convert | Write a standalone target file plus its `.session-migrate.json` manifest; asks before writing | `convert` |
+| Import | Install into the target tool's native store. **Dry-run is on by default**; a real install asks for confirmation | `import` |
+| Transfer | Find a session by catalog ID, by title, or by native ID + source format, then import it (dry-run default) | `transfer` |
+| Catalog | Refresh, list, and search indexed sessions; open entry details; add/remove extra roots; jump from an entry straight into Transfer | `catalog refresh/list/search/show/roots` |
+| Formats | All eighteen harnesses with source/target tags; one click sets a format as source or target everywhere | — |
+| Activity | Local log of every operation you ran, with expandable engine output | — |
+
+Results show the new session ID, output and manifest paths (with copy
+buttons), warning lists, and dropped/transformed-event counts — the same
+content-free manifest data the CLI prints.
+
+## Safety model
+
+This is a single-user desktop app, not a hosted service:
+
+- It binds to loopback only and rejects non-loopback `Host` headers and
+  cross-origin `Origin` headers, blocking DNS-rebinding/CSRF tricks from
+  other websites.
+- Every operation runs the real `session_migrate` CLI as a subprocess with
+  an argument list (never a shell), so GUI behaviour matches the terminal
+  exactly: the source session is never modified and existing target files
+  are never overwritten.
+- Import and Transfer default to **dry-run**; disabling it requires an
+  explicit confirmation dialog.
+- The catalog's sensitive fields (paths, working directories) stay hidden
+  unless you tick *Include paths*.
+- The activity log and the optional custom catalog-database path are stored
+  only in your browser's local storage.
+
+Form fields that the CLI would only reject late (for example a `--home` for
+OpenCode/Kilo, which must use the official CLI) are caught immediately with
+a plain-language explanation.
+
+## Native file picker
+
+Path fields have **Browse…** buttons that open your operating system's
+native file/folder dialog (via Tkinter). If the picker is unavailable
+(headless machine, no Tk), the dashboard tells you and you can paste the
+path instead — everything else works the same.
+
+## Catalog database
+
+By default the dashboard uses the CLI's default private catalog. To use a
+different catalog file, paste its path into **Catalog database** in the
+sidebar and click *Save catalog setting*; the table and roots list reload
+from that database.
+
+## Testing
+
+Backend/API tests (no browser needed):
+
+```bash
+uv run pytest tests/test_gui.py
+```
+
+Full browser end-to-end test (Playwright, drives every page and workflow —
+inspect, convert, dry-run import, catalog list/search/details/roots,
+transfer, activity, mobile layout, console-error check):
+
+```bash
+# terminal 1: start the dashboard
+uv run python -m session_migrate.gui --no-browser --port 8976
+# terminal 2:
+SMIGRATE_GUI_URL=http://127.0.0.1:8976 python tests/e2e/dashboard_e2e.py
+```
+
+The E2E script writes screenshots to `$SMIGRATE_E2E_OUT` if set, otherwise
+to a fresh temporary directory, and exits non-zero on the first failure.
+
+## Troubleshooting
+
+- **“Engine unreachable”** — the server process died or the tab outlived
+  it. Restart the dashboard command and reload.
+- **Port skipped to a different number** — the printed URL is the one to
+  use; the browser tab opens it automatically.
+- **Catalog looks empty** — click *Refresh catalog* first, then *List all*.
+  Sessions are discovered only inside configured/registered agent homes,
+  exactly like the CLI.
+- **Operation timed out** — raise `--timeout`, or run the same step from
+  the terminal to see where it is slow.
+
+## Upstream credit
+
+All migration logic, formats, and the catalog belong to the upstream
+project by xhluca (MIT). This fork adds only the graphical console in
+`src/session_migrate/gui/`, its tests, and these docs; the CLI engine is
+unchanged.

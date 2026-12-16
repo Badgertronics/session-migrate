@@ -6,6 +6,12 @@ here. Native format compatibility is documented separately in
 
 ## Unreleased
 
+- Add a local graphical dashboard (`session-migrate-gui` / `smigrate-gui`,
+  Badgertronics fork): a loopback-only web console with Inspect, Convert,
+  Import, Transfer, Catalog, Formats, and Activity pages that invoke the
+  real CLI in a subprocess. No new runtime dependencies; see
+  `docs/gui-dashboard.md`.
+
 ## 0.13.0 - 2026-11-16
 
 - Support the exact Linux x86_64 Antigravity CLI 1.4.12 build while retaining

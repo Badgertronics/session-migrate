@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session Migrate Console — Badgertronics</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="app">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="brand">
+      <img src="/favicon.svg" alt="" width="40" height="40">
+      <div>
+        <p class="brand-name">Session Migrate</p>
+        <p class="brand-sub">Console · Badgertronics</p>
+      </div>
+    </div>
+    <nav class="nav" id="main-nav">
+      <button type="button" class="nav-item is-active" data-nav="overview" aria-current="page">
+        <span class="nav-dot" aria-hidden="true"></span>Overview</button>
+      <button type="button" class="nav-item" data-nav="inspect">
+        <span class="nav-dot" aria-hidden="true"></span>Inspect</button>
+      <button type="button" class="nav-item" data-nav="convert">
+        <span class="nav-dot" aria-hidden="true"></span>Convert</button>
+      <button type="button" class="nav-item" data-nav="import">
+        <span class="nav-dot" aria-hidden="true"></span>Import</button>
+      <button type="button" class="nav-item" data-nav="transfer">
+        <span class="nav-dot" aria-hidden="true"></span>Transfer</button>
+      <button type="button" class="nav-item" data-nav="catalog">
+        <span class="nav-dot" aria-hidden="true"></span>Catalog</button>
+      <button type="button" class="nav-item" data-nav="formats">
+        <span class="nav-dot" aria-hidden="true"></span>Formats</button>
+      <button type="button" class="nav-item" data-nav="activity">
+        <span class="nav-dot" aria-hidden="true"></span>Activity
+        <span class="nav-count" id="nav-activity-count" hidden>0</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <label class="field-label" for="settings-catalog-path">Catalog database</label>
+      <input id="settings-catalog-path" type="text" spellcheck="false"
+             placeholder="Default catalog location">
+      <p class="hint">Leave empty for the default private catalog.
+        Saved only in this browser.</p>
+      <button type="button" class="btn btn-ghost btn-small" id="btn-settings-save">
+        Save catalog setting</button>
+      <p class="engine-status" id="engine-status" role="status">
+        <span class="status-dot is-unknown" id="engine-dot" aria-hidden="true"></span>
+        <span id="engine-text">Connecting to engine…</span>
+      </p>
+      <p class="credit">Fork of <a href="https://github.com/xhluca/session-migrate"
+        target="_blank" rel="noreferrer">xhluca/session-migrate</a></p>
+    </div>
+  </aside>
+
+  <main class="main" id="main" tabindex="-1">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <p id="page-subtitle">Move a coding-agent session to another harness —
+          without touching the terminal.</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill" id="pill-version">engine —</span>
+        <span class="pill pill-accent" id="pill-formats">18 formats · 324 routes</span>
+      </div>
+    </header>
+
+    <!-- ============ OVERVIEW ============ -->
+    <section class="page is-active" data-page="overview" aria-labelledby="page-title">
+      <div class="route-panel">
+        <div class="route-head">
+          <h2>The relay lane</h2>
+          <p>Pick a source and a destination. The same session, resumed natively
+             in the other tool. The source file is never modified.</p>
+        </div>
+        <div class="route-diagram" aria-label="Session route preview">
+          <div class="route-end">
+            <label class="field-label" for="overview-route-source">From</label>
+            <select id="overview-route-source" class="format-select"></select>
+          </div>
+          <div class="route-track" aria-hidden="true">
+            <span class="route-line"></span>
+            <span class="route-packet"></span>
+            <span class="route-arrow">→</span>
+          </div>
+          <div class="route-end">
+            <label class="field-label" for="overview-route-target">To</label>
+            <select id="overview-route-target" class="format-select"></select>
+          </div>
+        </div>
+        <p class="route-summary" id="overview-route-summary" role="status"></p>
+        <div class="route-cta">
+          <button type="button" class="btn btn-primary" id="btn-overview-convert">
+            Convert this route</button>
+          <button type="button" class="btn btn-secondary" id="btn-overview-import">
+            Import this route instead</button>
+          <button type="button" class="btn btn-secondary" id="btn-overview-inspect">
+            Inspect a file first</button>
+        </div>
+      </div>
+
+      <div class="overview-grid">
+        <div class="panel">
+          <h2>Start here</h2>
+          <ol class="steps">
+            <li><strong>Inspect</strong> a transcript to confirm its format and
+              structure — no message text is printed.</li>
+            <li><strong>Convert</strong> it to a standalone file, or
+              <strong>Import</strong> it straight into the target tool
+              (dry-run first).</li>
+            <li>Resume it in the target harness with its native command.</li>
+          </ol>
+          <div class="quick-actions">
+            <button type="button" class="quick-link" data-goto="inspect">Inspect a session →</button>
+            <button type="button" class="quick-link" data-goto="catalog">Browse the catalog →</button>
+            <button type="button" class="quick-link" data-goto="transfer">Transfer by title or ID →</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>What survives the trip</h2>
+          <ul class="survives">
+            <li><span class="mark ok">✓</span> User and assistant messages, in order</li>
+            <li><span class="mark ok">✓</span> Tool calls and results where both sides support them</li>
+            <li><span class="mark ok">✓</span> A resumable native session with a new ID</li>
+            <li><span class="mark no">—</span> Private or signed thinking traces (never moved)</li>
+            <li><span class="mark no">—</span> Auth, hooks, policies and runtime config</li>
+          </ul>
+          <p class="hint">Every omission is counted in a content-free manifest
+            shown in the result panel after each run.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Recent activity</h2>
+          <button type="button" class="btn btn-ghost btn-small" data-goto="activity">
+            Open activity log</button>
+        </div>
+        <div id="overview-activity"></div>
+      </div>
+    </section>
+
+    <!-- ============ INSPECT ============ -->
+    <section class="page" data-page="inspect">
+      <div class="work-grid">
+        <form class="panel form-panel" id="form-inspect" novalidate>
+          <h2>Inspect a session file</h2>
+          <p class="panel-note">Structural summary only: format, counts, hashes
+            and timestamps. Conversation text is never read out.</p>
+          <label class="field-label" for="inspect-path">Session path</label>
+          <div class="path-row">
+            <input id="inspect-path" type="text" spellcheck="false"
+                   placeholder="C:\Users\you\.claude\projects\…\SESSION.jsonl">
+            <button type="button" class="btn btn-secondary" id="btn-inspect-pick">Browse…</button>
+          </div>
+          <p class="field-error" id="inspect-path-error" hidden></p>
+          <label class="field-label" for="inspect-format">Format override</label>
+          <select id="inspect-format" class="format-select"></select>
+          <p class="hint">“Auto-detect” is recommended. Choose a format only for
+            ambiguous bundles (for example legacy OpenCode / Kilo exports).</p>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-inspect">Inspect</button>
+        </form>
+        <div class="panel result-panel" aria-live="polite">
+          <div id="inspect-empty" class="empty-state">
+            <p class="empty-title">Nothing inspected yet</p>
+            <p>Choose a transcript and run Inspect. Try the bundled test fixture:
+              <code>tests\fixtures\claude-2.1.209\basic.jsonl</code></p>
+          </div>
+          <div id="inspect-result" hidden></div>
+          <div id="inspect-error" class="error-box" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CONVERT ============ -->
+    <section class="page" data-page="convert">
+      <div class="work-grid">
+        <form class="panel form-panel" id="form-convert" novalidate>
+          <h2>Convert to a standalone file</h2>
+          <p class="panel-note">Writes a target artifact plus a
+            <code>.session-migrate.json</code> manifest next to it. Nothing is
+            installed into any agent home.</p>
+          <label class="field-label" for="convert-path">Source session</label>
+          <div class="path-row">
+            <input id="convert-path" type="text" spellcheck="false" placeholder="Source transcript path">
+            <button type="button" class="btn btn-secondary" id="btn-convert-pick-source">Browse…</button>
+          </div>
+          <p class="field-error" id="convert-path-error" hidden></p>
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="convert-format">Source format</label>
+              <select id="convert-format" class="format-select"></select>
+            </div>
+            <div>
+              <label class="field-label" for="convert-to">Target format</label>
+              <select id="convert-to" class="format-select"></select>
+            </div>
+          </div>
+          <label class="field-label" for="convert-output">Output file</label>
+          <div class="path-row">
+            <input id="convert-output" type="text" spellcheck="false" placeholder="New target file path">
+            <button type="button" class="btn btn-secondary" id="btn-convert-pick-output">Browse…</button>
+          </div>
+          <p class="field-error" id="convert-output-error" hidden></p>
+          <details class="advanced">
+            <summary>Advanced options</summary>
+            <label class="field-label" for="convert-cwd">Target working directory</label>
+            <input id="convert-cwd" type="text" spellcheck="false" placeholder="Stored in the target session">
+            <label class="field-label" for="convert-session-id">New session ID</label>
+            <input id="convert-session-id" type="text" spellcheck="false" placeholder="Generated when empty">
+            <div class="field-row">
+              <div>
+                <label class="field-label" for="convert-model">Model label</label>
+                <input id="convert-model" type="text" spellcheck="false">
+              </div>
+              <div>
+                <label class="field-label" for="convert-model-provider">Model provider</label>
+                <input id="convert-model-provider" type="text" spellcheck="false">
+              </div>
+            </div>
+            <label class="field-label" for="convert-target-cli-version">Target CLI version</label>
+            <input id="convert-target-cli-version" type="text" spellcheck="false"
+                   placeholder="e.g. 2.0.22 for an OpenCode v2 bundle">
+          </details>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-convert">Convert file</button>
+        </form>
+        <div class="panel result-panel" aria-live="polite">
+          <div id="convert-empty" class="empty-state">
+            <p class="empty-title">No conversion yet</p>
+            <p>The manifest, warnings and dropped-event counts will appear here.</p>
+          </div>
+          <div id="convert-result" hidden></div>
+          <div id="convert-error" class="error-box" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ IMPORT ============ -->
+    <section class="page" data-page="import">
+      <div class="work-grid">
+        <form class="panel form-panel" id="form-import" novalidate>
+          <h2>Import into a target tool</h2>
+          <p class="panel-note">Converts and installs into the target agent’s
+            native store. Existing sessions are never overwritten. Dry-run is
+            on by default — keep it on for a first check.</p>
+          <label class="field-label" for="import-path">Source session</label>
+          <div class="path-row">
+            <input id="import-path" type="text" spellcheck="false" placeholder="Source transcript path">
+            <button type="button" class="btn btn-secondary" id="btn-import-pick-source">Browse…</button>
+          </div>
+          <p class="field-error" id="import-path-error" hidden></p>
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="import-format">Source format</label>
+              <select id="import-format" class="format-select"></select>
+            </div>
+            <div>
+              <label class="field-label" for="import-to">Target format</label>
+              <select id="import-to" class="format-select"></select>
+            </div>
+          </div>
+          <label class="field-label" for="import-home">Target home (optional)</label>
+          <input id="import-home" type="text" spellcheck="false"
+                 placeholder="Default native home when empty">
+          <p class="hint" id="import-home-hint">OpenCode and Kilo always use their
+            official CLI and ignore a home path.</p>
+          <label class="check-row">
+            <input id="import-dry-run" type="checkbox" checked>
+            <span><strong>Dry run</strong> — validate and collision-check only, install nothing</span>
+          </label>
+          <details class="advanced">
+            <summary>Advanced options</summary>
+            <label class="field-label" for="import-cwd">Target working directory</label>
+            <input id="import-cwd" type="text" spellcheck="false">
+            <label class="field-label" for="import-session-id">New session ID</label>
+            <input id="import-session-id" type="text" spellcheck="false" placeholder="Generated when empty">
+            <div class="field-row">
+              <div>
+                <label class="field-label" for="import-model">Model label</label>
+                <input id="import-model" type="text" spellcheck="false">
+              </div>
+              <div>
+                <label class="field-label" for="import-model-provider">Model provider</label>
+                <input id="import-model-provider" type="text" spellcheck="false">
+              </div>
+            </div>
+            <label class="field-label" for="import-target-cli-version">Target CLI version</label>
+            <input id="import-target-cli-version" type="text" spellcheck="false">
+            <label class="field-label" for="import-target-cli">Target CLI executable</label>
+            <input id="import-target-cli" type="text" spellcheck="false">
+          </details>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-import">Run import</button>
+        </form>
+        <div class="panel result-panel" aria-live="polite">
+          <div id="import-empty" class="empty-state">
+            <p class="empty-title">No import yet</p>
+            <p>Run a dry-run first; the target path and collision check will be
+              reported here before anything is installed.</p>
+          </div>
+          <div id="import-result" hidden></div>
+          <div id="import-error" class="error-box" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TRANSFER ============ -->
+    <section class="page" data-page="transfer">
+      <div class="work-grid">
+        <form class="panel form-panel" id="form-transfer" novalidate>
+          <h2>Transfer a discovered session</h2>
+          <p class="panel-note">Find the session by catalog ID, by its title, or
+            by its native ID — then import it into the target tool.</p>
+          <div class="tabs" role="tablist" aria-label="Transfer mode">
+            <button type="button" class="tab is-active" role="tab" aria-selected="true"
+                    data-transfer-mode="catalog_id" id="tab-catalog-id">Catalog ID</button>
+            <button type="button" class="tab" role="tab" aria-selected="false"
+                    data-transfer-mode="title" id="tab-title">Title</button>
+            <button type="button" class="tab" role="tab" aria-selected="false"
+                    data-transfer-mode="source_id" id="tab-source-id">Native ID</button>
+          </div>
+          <div class="transfer-mode-panel" data-mode-panel="catalog_id">
+            <label class="field-label" for="transfer-catalog-id">Catalog ID</label>
+            <input id="transfer-catalog-id" type="text" spellcheck="false"
+                   placeholder="From Catalog → Details (for example a1b2c3…)">
+            <p class="hint">Open Catalog, click a row’s Details, then copy the ID.</p>
+          </div>
+          <div class="transfer-mode-panel" data-mode-panel="title" hidden>
+            <label class="field-label" for="transfer-title">Session title</label>
+            <input id="transfer-title" type="text" placeholder="Exact or unique title from the catalog">
+            <p class="hint">Refresh the catalog first. Ambiguous titles are rejected —
+              use the Catalog ID instead.</p>
+          </div>
+          <div class="transfer-mode-panel" data-mode-panel="source_id" hidden>
+            <label class="field-label" for="transfer-source-id">Native source session ID</label>
+            <input id="transfer-source-id" type="text" spellcheck="false" placeholder="UUID or native ID">
+            <label class="field-label" for="transfer-from">Source format</label>
+            <select id="transfer-from" class="format-select"></select>
+          </div>
+          <p class="field-error" id="transfer-select-error" hidden></p>
+          <label class="field-label" for="transfer-to">Target format</label>
+          <select id="transfer-to" class="format-select"></select>
+          <label class="check-row">
+            <input id="transfer-dry-run" type="checkbox" checked>
+            <span><strong>Dry run</strong> — validate only, install nothing</span>
+          </label>
+          <details class="advanced">
+            <summary>Advanced options</summary>
+            <label class="field-label" for="transfer-source-home">Source home</label>
+            <input id="transfer-source-home" type="text" spellcheck="false">
+            <label class="field-label" for="transfer-source-cwd">Source working directory</label>
+            <input id="transfer-source-cwd" type="text" spellcheck="false">
+            <label class="field-label" for="transfer-source-cli">Source CLI (OpenCode / Kilo)</label>
+            <input id="transfer-source-cli" type="text" spellcheck="false">
+            <label class="field-label" for="transfer-home">Target home</label>
+            <input id="transfer-home" type="text" spellcheck="false">
+            <label class="field-label" for="transfer-cwd">Target working directory</label>
+            <input id="transfer-cwd" type="text" spellcheck="false">
+            <label class="field-label" for="transfer-session-id">New session ID</label>
+            <input id="transfer-session-id" type="text" spellcheck="false" placeholder="Generated when empty">
+          </details>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-transfer">Run transfer</button>
+        </form>
+        <div class="panel result-panel" aria-live="polite">
+          <div id="transfer-empty" class="empty-state">
+            <p class="empty-title">No transfer yet</p>
+            <p>Results, the new session ID and any warnings will appear here.</p>
+          </div>
+          <div id="transfer-result" hidden></div>
+          <div id="transfer-error" class="error-box" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CATALOG ============ -->
+    <section class="page" data-page="catalog">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Session catalog</h2>
+            <p class="panel-note">Indexes native sessions across your agent homes.
+              Titles and IDs only — never conversation bodies.</p>
+          </div>
+        </div>
+        <form id="form-catalog-search" class="catalog-toolbar" novalidate>
+          <div class="catalog-search-main">
+            <label class="field-label" for="catalog-query">Search titles / IDs</label>
+            <input id="catalog-query" type="search" placeholder='e.g. oauth refresh — every word must match'>
+          </div>
+          <div>
+            <label class="field-label" for="catalog-format">Format</label>
+            <select id="catalog-format" class="format-select"></select>
+          </div>
+          <div>
+            <label class="field-label" for="catalog-limit">Rows</label>
+            <select id="catalog-limit">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
+          <div class="catalog-buttons">
+            <button type="submit" class="btn btn-primary" id="btn-catalog-search">Search</button>
+            <button type="button" class="btn btn-secondary" id="btn-catalog-list">List all</button>
+            <button type="button" class="btn btn-secondary" id="btn-catalog-refresh">Refresh catalog</button>
+          </div>
+        </form>
+        <div class="catalog-options">
+          <label class="check-row inline">
+            <input id="catalog-include-paths" type="checkbox">
+            <span>Include paths (sensitive: roots, file paths, working dirs)</span>
+          </label>
+          <label class="check-row inline">
+            <input id="catalog-validate" type="checkbox">
+            <span>Validate changed sessions on refresh (slower)</span>
+          </label>
+          <div class="path-row grow">
+            <input id="catalog-discover-under" type="text" spellcheck="false"
+                   placeholder="Optional: discover agent homes under this folder on refresh">
+            <button type="button" class="btn btn-secondary" id="btn-catalog-pick-discover">Browse…</button>
+          </div>
+        </div>
+        <p class="catalog-status" id="catalog-status" role="status"></p>
+        <div id="catalog-error" class="error-box" hidden></div>
+        <div class="table-wrap">
+          <table class="catalog-table">
+            <thead>
+              <tr>
+                <th scope="col">Format</th>
+                <th scope="col">Title</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Status</th>
+                <th scope="col">Session ID</th>
+                <th scope="col">Catalog ID</th>
+                <th scope="col" aria-label="Actions"></th>
+              </tr>
+            </thead>
+            <tbody id="catalog-table-body"></tbody>
+          </table>
+        </div>
+        <div id="catalog-empty" class="empty-state">
+          <p class="empty-title">Catalog is empty here</p>
+          <p>No rows loaded yet. Click <strong>Refresh catalog</strong> to scan
+            the configured agent homes, then <strong>List all</strong>.</p>
+        </div>
+      </div>
+
+      <div class="panel roots-panel">
+        <h2>Registered roots</h2>
+        <p class="panel-note">Extra agent homes the catalog scans on refresh.
+          Removing a root removes only its catalog rows — native files stay.</p>
+        <form id="form-root-add" class="root-add" novalidate>
+          <div class="path-row grow">
+            <input id="root-path" type="text" spellcheck="false" placeholder="Agent home / data root path">
+            <button type="button" class="btn btn-secondary" id="btn-root-pick">Browse…</button>
+          </div>
+          <select id="root-format" class="format-select" aria-label="Root format"></select>
+          <button type="submit" class="btn btn-primary" id="btn-root-add">Add root</button>
+          <button type="button" class="btn btn-secondary" id="btn-root-list">Reload roots</button>
+        </form>
+        <p class="field-error" id="root-error" hidden></p>
+        <div id="roots-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ FORMATS ============ -->
+    <section class="page" data-page="formats">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Eighteen harnesses, one lane</h2>
+            <p class="panel-note">Every format below can be a source and a target —
+              324 ordered routes, including same-format portable rewrites.</p>
+          </div>
+          <input id="formats-filter" type="search" placeholder="Filter formats…" aria-label="Filter formats">
+        </div>
+        <div class="formats-grid" id="formats-grid"></div>
+        <p class="hint" id="formats-empty" hidden>No format matches that filter.</p>
+      </div>
+    </section>
+
+    <!-- ============ ACTIVITY ============ -->
+    <section class="page" data-page="activity">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Activity log</h2>
+            <p class="panel-note">Everything you ran in this browser, newest first.
+              Stored locally in this browser only.</p>
+          </div>
+          <button type="button" class="btn btn-danger-ghost" id="btn-activity-clear">Clear history</button>
+        </div>
+        <div id="activity-empty" class="empty-state">
+          <p class="empty-title">No activity yet</p>
+          <p>Inspections, conversions and catalog operations will be recorded here.</p>
+        </div>
+        <div id="activity-list" class="activity-list"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Catalog details modal -->
+<div class="modal-backdrop" id="details-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="details-title">
+    <div class="modal-head">
+      <h2 id="details-title">Catalog entry</h2>
+      <button type="button" class="btn btn-ghost btn-small" id="btn-details-close">Close</button>
+    </div>
+    <div id="details-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="btn-details-copy">Copy catalog ID</button>
+      <button type="button" class="btn btn-primary" id="btn-details-transfer">Transfer this session</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal-backdrop" id="confirm-modal" hidden>
+  <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Confirm</h2>
+    <div id="confirm-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="confirm-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="confirm-ok">Continue</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>
