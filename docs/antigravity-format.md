@@ -13,6 +13,55 @@ The conversation store remains
 `~/.gemini/antigravity-cli/conversation_summaries.db`. Version 1.4.12 also needs
 registration in `jetbox_summaries_proto.pb` for reliable cold discovery.
 
+## Antigravity Desktop (source only)
+
+The Desktop app (Windows, macOS, Linux) keeps its own store at
+`~/.gemini/antigravity` (on Windows
+`C:\Users\<user>\.gemini\antigravity`):
+
+```text
+conversations/<uuid>.db          one SQLite conversation per chat
+conversation_summaries.db       picker index (title, workspace, lineage, FTS)
+agyhub_summaries_proto.pb       global summary blob
+brain/<uuid>/.system_generated/logs/transcript_full.jsonl
+```
+
+`session-migrate` reads Desktop conversations as an Antigravity source. The
+catalog scans both the CLI and Desktop stores by default, so
+`catalog refresh` / `catalog search` / `transfer --catalog-id` and the
+graphical console's Quick Transfer list Desktop sessions alongside CLI ones.
+You can also inspect or convert one file directly:
+
+```bash
+smigrate inspect ~/.gemini/antigravity/conversations/<uuid>.db
+smigrate convert ~/.gemini/antigravity/conversations/<uuid>.db --to claude --output ./out.jsonl
+```
+
+What was observed across 324 local Desktop databases:
+
+- identical core tables and columns to the CLI store;
+- `trajectory_meta.source` is `1` (the CLI uses `17`); `trajectory_type` is
+  `22` for newer conversations and `4` for older ones;
+- the summary index has the same columns as the current CLI schema
+  (`raw_summary`, `group_id`) plus extra tables (`conversation_parents`, a
+  full-text search index) that are not needed for reading;
+- step types `14`, `15`, `17`, `23`, `90`, `101`, `132` and statuses
+  `2..9`.
+
+Because the Desktop app is an evolving Electron product, its metadata blob
+mixes workspace, project and lineage identifiers that the CLI's minimal
+writer does not emit. Source validation therefore stays strict about
+structure (schema, contiguous indices, wire-format decodability, matching
+row/payload type and status) but accounts for unprojectable payload details
+as opaque loss events instead of rejecting the whole conversation. The CLI
+source path keeps its exact, pinned validation.
+
+Desktop support is deliberately **read-only**: importing *into* the Desktop
+app would have to update its picker index, full-text search tables, and the
+`agyhub` summary protobuf, and none of that has a validated writer here.
+Importing into Antigravity still targets the pinned CLI build. Databases
+larger than the 256 MiB safety limit are rejected.
+
 Automatic installation checks executable size, digest, and version before
 touching the store. Import and transfer detect the authenticated build and record
 it in the manifest. An explicit target version must match that build. Other

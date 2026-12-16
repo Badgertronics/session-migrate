@@ -944,6 +944,9 @@ def test_auto_roots_are_bounded_to_defaults_environment_and_ancestors(
     assert ("codex", tmp_path / "work" / ".codex", "project") in root_set
     assert ("pi", user_home / ".pi" / "agent", "default") in root_set
     assert ("omp", user_home / ".omp" / "agent", "default") in root_set
+    # Antigravity CLI and Desktop stores are both discovered by default.
+    assert ("antigravity", user_home / ".gemini" / "antigravity-cli", "default") in root_set
+    assert ("antigravity", user_home / ".gemini" / "antigravity", "default") in root_set
     assert all(path != tmp_path / "elsewhere" / ".claude" for _, path, _ in roots)
 
 

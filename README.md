@@ -20,7 +20,7 @@
   Move coding agent sessions among <strong>Claude Code</strong>,
   <strong>Codex</strong>, <strong>Pi</strong>, <strong>Oh My Pi</strong>,
   <strong>OpenCode</strong>,
-  <strong>GitHub Copilot CLI</strong>, <strong>Antigravity CLI</strong>,
+  <strong>GitHub Copilot CLI</strong>, <strong>Antigravity</strong> (CLI and Desktop sources),
   <strong>Cursor Agent</strong>, <strong>Mistral Vibe</strong>,
   <strong>Muse Code</strong>, <strong>Qwen Code</strong>, and
   <strong>Kimi Code</strong>, <strong>Grok</strong>,

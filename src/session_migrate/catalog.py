@@ -238,6 +238,11 @@ def auto_roots(
             "default",
         ),
         (
+            AgentFormat.ANTIGRAVITY,
+            user_home / ".gemini" / "antigravity",
+            "default",
+        ),
+        (
             AgentFormat.CURSOR,
             cursor_home,
             "environment"
@@ -333,9 +338,10 @@ def auto_roots(
         copilot_home = directory / ".copilot"
         if (copilot_home / "session-state").is_dir():
             candidates.append((AgentFormat.COPILOT, copilot_home, "project"))
-        antigravity_home = directory / ".gemini" / "antigravity-cli"
-        if (antigravity_home / "conversations").is_dir():
-            candidates.append((AgentFormat.ANTIGRAVITY, antigravity_home, "project"))
+        for antigravity_name in ("antigravity-cli", "antigravity"):
+            antigravity_home = directory / ".gemini" / antigravity_name
+            if (antigravity_home / "conversations").is_dir():
+                candidates.append((AgentFormat.ANTIGRAVITY, antigravity_home, "project"))
         cursor_home = directory / ".cursor"
         if (cursor_home / "chats").is_dir():
             candidates.append((AgentFormat.CURSOR, cursor_home, "project"))
@@ -433,7 +439,7 @@ def discover_roots(search_paths: Sequence[Path]) -> list[tuple[AgentFormat, Path
                 if current_path.name == ".copilot" and (current_path / "session-state").is_dir():
                     candidates.append((AgentFormat.COPILOT, current_path))
                 if (
-                    current_path.name == "antigravity-cli"
+                    current_path.name in {"antigravity-cli", "antigravity"}
                     and current_path.parent.name == ".gemini"
                     and (current_path / "conversations").is_dir()
                 ):

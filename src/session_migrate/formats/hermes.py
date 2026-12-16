@@ -22,7 +22,7 @@ import subprocess
 import tempfile
 from collections import Counter
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -560,9 +560,12 @@ def database_snapshot(path: Path) -> HermesDatabaseSnapshot:
         target = Path(directory) / HERMES_STATE_FILENAME
         uri = f"file:{quote(str(source), safe='/')}?mode=ro"
         try:
-            with sqlite3.connect(uri, uri=True, timeout=5) as origin:
+            # Explicit close(): the sqlite3 context manager does not close the
+            # connection, and Windows cannot delete the still-open snapshot
+            # file when the temporary directory is cleaned up.
+            with closing(sqlite3.connect(uri, uri=True, timeout=5)) as origin:
                 origin.execute("PRAGMA trusted_schema=OFF")
-                with sqlite3.connect(target) as destination:
+                with closing(sqlite3.connect(target)) as destination:
                     origin.backup(destination)
             data = target.read_bytes()
         except (OSError, sqlite3.Error) as exc:

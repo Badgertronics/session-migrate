@@ -268,6 +268,53 @@ def test_validator_rejects_malformed_protobuf_and_id_mismatch(tmp_path: Path) ->
         )
 
 
+def desktop_database(tmp_path: Path, marker: tuple[int, int]) -> Path:
+    """Build a synthetic Desktop-style DB (same schema, different marker)."""
+
+    path = fixture_database(tmp_path)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "UPDATE trajectory_meta SET trajectory_type=?, source=?",
+            marker,
+        )
+    return path
+
+
+@pytest.mark.parametrize("marker", sorted(antigravity.DESKTOP_TRAJECTORY_MARKERS))
+def test_desktop_trajectory_markers_are_readable(tmp_path: Path, marker: tuple[int, int]) -> None:
+    """The Antigravity Desktop app uses source 1 with trajectory type 4 or 22."""
+
+    parsed = antigravity.parse(desktop_database(tmp_path, marker))
+
+    assert [event.kind for event in parsed.events] == [
+        EventKind.MESSAGE,
+        EventKind.THINKING,
+        EventKind.MESSAGE,
+        EventKind.TOOL_CALL,
+        EventKind.TOOL_RESULT,
+    ]
+    assert parsed.events[0].text == "AGY_FIXTURE_USER_ALPHA"
+
+
+def test_writer_still_emits_the_cli_trajectory_marker(tmp_path: Path) -> None:
+    path = tmp_path / f"{TARGET_ID}.db"
+    path.write_bytes(serialized(tmp_path))
+    with sqlite3.connect(path) as db:
+        row = db.execute("SELECT trajectory_type, source FROM trajectory_meta").fetchone()
+    assert tuple(row) == antigravity.CLI_TRAJECTORY_MARKER
+
+
+def test_unsupported_trajectory_marker_fails_closed(tmp_path: Path) -> None:
+    with pytest.raises(SessionMigrateError, match="supported cascade"):
+        antigravity.parse(desktop_database(tmp_path, (4, 2)))
+
+
+def test_desktop_data_home_path() -> None:
+    home = Path("/home/example")
+    assert antigravity.desktop_data_home(home) == home / ".gemini" / "antigravity"
+    assert antigravity.app_data_home(home) == home / ".gemini" / "antigravity-cli"
+
+
 def test_snapshot_includes_uncheckpointed_wal_rows(tmp_path: Path) -> None:
     path = tmp_path / f"{TARGET_ID}.db"
     path.write_bytes(serialized(tmp_path))

@@ -6,6 +6,17 @@ here. Native format compatibility is documented separately in
 
 ## Unreleased
 
+- Read Antigravity Desktop sessions as an Antigravity source: the catalog
+  discovers both `~/.gemini/antigravity` (Desktop) and
+  `~/.gemini/antigravity-cli` (CLI) by default, Desktop trajectory markers
+  `(4, 1)` and `(22, 1)` are accepted, and unprojectable Desktop payload
+  details become opaque loss events instead of rejecting the conversation.
+  Importing into Antigravity still targets the pinned CLI only; the
+  Desktop picker/search indexes have no validated writer.
+- Fix Windows temp-directory crashes in the Antigravity, Cursor, and Hermes
+  snapshot readers by closing SQLite connections deterministically; the
+  sqlite3 context manager only commits and never closes, and Windows cannot
+  delete a still-open database file.
 - Add a local graphical dashboard (`session-migrate-gui` / `smigrate-gui`,
   Badgertronics fork): a loopback-only web console with Inspect, Convert,
   Import, Transfer, Catalog, Formats, and Activity pages that invoke the

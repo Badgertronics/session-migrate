@@ -64,6 +64,7 @@ FORMAT_LABELS: dict[str, str] = {
 }
 
 FORMAT_NOTES: dict[str, str] = {
+    "antigravity": "Reads the Desktop app store too; importing targets the CLI.",
     "cursor": "Experimental, text-only, pinned to one exact Cursor build.",
     "opencode": "Import uses the official CLI; --home is not supported.",
     "kilo": "Import uses the official CLI; --home is not supported.",

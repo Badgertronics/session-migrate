@@ -1,10 +1,16 @@
-"""Antigravity CLI SQLite/protobuf session adapter.
+"""Antigravity SQLite/protobuf session adapter (CLI and Desktop sources).
 
 This module is a clean-room implementation of the small, observed wire subset
 needed to move portable conversation history.  It does not contain generated
 protobuf code, vendor descriptors, or copied vendor source.  Both the SQLite
 schema and every protobuf field used here are checked against the exact Linux
 x86_64 builds identified below; automatic installation fails for other binaries.
+
+Reading supports both native stores: the CLI (``~/.gemini/antigravity-cli``,
+trajectory marker ``(4, 17)``) and the Desktop app (``~/.gemini/antigravity``,
+source marker ``1`` with trajectory type ``4`` or ``22``).  Writing targets the
+pinned CLI only; the Desktop picker index (``agyhub`` protobuf plus its FTS
+summary database) has no validated writer here.
 
 The target writer intentionally emits only user messages, assistant messages,
 and the render-proven generic tool trajectory.  Private thinking text, system
@@ -25,7 +31,7 @@ import tempfile
 import uuid
 from collections import Counter, deque
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext, suppress
+from contextlib import closing, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,6 +67,13 @@ MAX_PROTO_VALUE_BYTES = 64 * 1024 * 1024
 MAX_JSON_NODES = 100_000
 MAX_TEXT_BYTES = 64 * 1024 * 1024
 PROJECT_ID = "default-cli-project"
+
+# ``trajectory_meta`` markers: the CLI writes (4, 17). The Desktop app keeps
+# ``source`` at 1 and uses trajectory type 22 for newer conversations while
+# older ones still carry 4 (observed across 324 local Desktop databases).
+CLI_TRAJECTORY_MARKER = (4, 17)
+DESKTOP_TRAJECTORY_MARKERS = frozenset({(4, 1), (22, 1)})
+READABLE_TRAJECTORY_MARKERS = frozenset({CLI_TRAJECTORY_MARKER, *DESKTOP_TRAJECTORY_MARKERS})
 
 STEP_STATUS_DONE = 3
 STEP_STATUS_ERROR = 7
@@ -218,6 +231,10 @@ class _StepRow:
     status: int
     metadata: bytes | None
     payload: bytes
+    # Set for Desktop sources whose payload cannot be projected safely. The
+    # row is still accounted for, as an opaque event, instead of failing the
+    # whole conversation.
+    projection_error: str | None = None
 
 
 def serialize(
@@ -460,9 +477,12 @@ def snapshot_database_bytes(path: Path) -> bytes:
         target = Path(directory) / "snapshot.db"
         uri = f"file:{quote(str(source.resolve()), safe='/')}?mode=ro"
         try:
-            with sqlite3.connect(uri, uri=True, timeout=5) as origin:
+            # Explicit close(): the sqlite3 context manager does not close the
+            # connection, and Windows cannot delete the still-open snapshot
+            # file when the temporary directory is cleaned up.
+            with closing(sqlite3.connect(uri, uri=True, timeout=5)) as origin:
                 origin.execute("PRAGMA trusted_schema=OFF")
-                with sqlite3.connect(target) as destination:
+                with closing(sqlite3.connect(target)) as destination:
                     origin.backup(destination)
             data = target.read_bytes()
         except (OSError, sqlite3.Error) as exc:
@@ -480,9 +500,15 @@ def session_relative_path(session_id: str) -> Path:
 
 
 def app_data_home(home: Path | None = None) -> Path:
-    """Return the CLI store below a chosen process HOME."""
+    """Return the CLI store below a chosen process HOME (the write target)."""
 
     return (home or Path.home()).expanduser() / ".gemini" / "antigravity-cli"
+
+
+def desktop_data_home(home: Path | None = None) -> Path:
+    """Return the Antigravity Desktop store below a chosen process HOME."""
+
+    return (home or Path.home()).expanduser() / ".gemini" / "antigravity"
 
 
 def native_record_count(data: bytes) -> int:
@@ -653,7 +679,7 @@ def install_database(
                 raise SessionMigrateError("Antigravity summary database must not be a symlink")
             try:
                 uri = f"file:{quote(str(summaries_path), safe='/')}?mode=ro"
-                with sqlite3.connect(uri, uri=True, timeout=5) as summaries:
+                with _sqlite(uri, uri=True) as summaries:
                     summaries.execute("PRAGMA trusted_schema=OFF")
                     _validate_summary_schema(summaries)
                     collision = summaries.execute(
@@ -745,7 +771,7 @@ def _build_database(
     with tempfile.TemporaryDirectory(prefix="session-migrate-antigravity-build-") as directory:
         path = Path(directory) / "conversation.db"
         try:
-            with sqlite3.connect(path) as db:
+            with _sqlite(path) as db:
                 db.execute("PRAGMA journal_mode=DELETE")
                 db.executescript(
                     """
@@ -813,10 +839,15 @@ def _parse_database_bytes(
         raise SessionMigrateError("Antigravity conversation violates the database safety limit")
     digest = hashlib.sha256(data).hexdigest()
     with _database_from_bytes(data) as db:
-        conversation_id, trajectory_id, rows, started_at, metadata_losses = _validate_database(
-            db, expected_session_id=expected_session_id, generated=generated
-        )
-        events = list(_project_events(rows))
+        (
+            conversation_id,
+            trajectory_id,
+            rows,
+            started_at,
+            metadata_losses,
+            desktop,
+        ) = _validate_database(db, expected_session_id=expected_session_id, generated=generated)
+        events = list(_project_events(rows, desktop=desktop))
         for reason, count in metadata_losses.items():
             for number in range(count):
                 events.append(
@@ -881,10 +912,13 @@ def _validate_database(
         trajectory_rows = db.execute(
             "SELECT trajectory_id,cascade_id,trajectory_type,source FROM trajectory_meta"
         ).fetchall()
-        main_rows = [row for row in trajectory_rows if row[2:] == (4, 17)]
+        main_rows = [
+            row for row in trajectory_rows if (row[2], row[3]) in READABLE_TRAJECTORY_MARKERS
+        ]
         if len(main_rows) != 1:
             raise SessionMigrateError(
-                "Antigravity database must contain one CLI cascade trajectory"
+                "Antigravity database must contain one supported cascade trajectory "
+                "(CLI or Desktop)"
             )
         if generated and len(trajectory_rows) != 1:
             raise SessionMigrateError("generated Antigravity database has auxiliary trajectories")
@@ -895,8 +929,14 @@ def _validate_database(
         _require_uuid4(conversation_id, "Antigravity conversation ID")
         if expected_session_id is not None and conversation_id != expected_session_id:
             raise SessionMigrateError("Antigravity database conversation ID does not match target")
-        if trajectory_type != 4 or source != 17:
-            raise SessionMigrateError("Antigravity trajectory is not a pinned CLI cascade")
+        if (trajectory_type, source) not in READABLE_TRAJECTORY_MARKERS:
+            raise SessionMigrateError("Antigravity trajectory is not a supported cascade")
+        if generated and (trajectory_type, source) != CLI_TRAJECTORY_MARKER:
+            raise SessionMigrateError("generated Antigravity database must be a CLI cascade")
+        # The Desktop app is an evolving Electron product: its metadata blob
+        # mixes workspace, project, and lineage values, so the CLI's exact
+        # field semantics cannot be required. Structural checks stay strict.
+        desktop = not generated and (trajectory_type, source) in DESKTOP_TRAJECTORY_MARKERS
 
         raw_metadata = db.execute(
             "SELECT id,data FROM trajectory_metadata_blob ORDER BY id"
@@ -908,7 +948,7 @@ def _validate_database(
         ):
             raise SessionMigrateError("Antigravity trajectory metadata is missing or ambiguous")
         started_at, trajectory_metadata_loss = _validate_trajectory_metadata(
-            raw_metadata[0][1], conversation_id, generated=generated
+            raw_metadata[0][1], conversation_id, generated=generated, desktop=desktop
         )
 
         count = int(db.execute("SELECT count(*) FROM steps").fetchone()[0])
@@ -939,7 +979,22 @@ def _validate_database(
                 isinstance(metadata, bytes) and len(metadata) > MAX_PROTO_VALUE_BYTES
             ):
                 raise SessionMigrateError("Antigravity protobuf value exceeds the safety limit")
-            _validate_step(payload, step_type=step_type, status=status, generated=generated)
+            try:
+                _validate_step(payload, step_type=step_type, status=status, generated=generated)
+            except SessionMigrateError:
+                if not desktop:
+                    raise
+                rows.append(
+                    _StepRow(
+                        index,
+                        step_type,
+                        status,
+                        metadata,
+                        payload,
+                        projection_error="antigravity_unprojectable_step",
+                    )
+                )
+                continue
             rows.append(_StepRow(index, step_type, status, metadata, payload))
         metadata_losses: Counter[str] = Counter()
         if trajectory_metadata_loss:
@@ -963,6 +1018,7 @@ def _validate_database(
             tuple(rows),
             started_at,
             dict(metadata_losses),
+            desktop,
         )
     except SessionMigrateError:
         raise
@@ -999,11 +1055,11 @@ def _validate_conversation_schema(db: sqlite3.Connection) -> None:
 
 
 def _validate_trajectory_metadata(
-    data: bytes, conversation_id: str, *, generated: bool
+    data: bytes, conversation_id: str, *, generated: bool, desktop: bool = False
 ) -> tuple[str | None, bool]:
     fields = _decode_message(data)
     root = _optional_text(fields, 6)
-    if root is not None and root != conversation_id:
+    if root is not None and root != conversation_id and not desktop:
         raise SessionMigrateError("Antigravity trajectory metadata root ID is inconsistent")
     incomplete = root is None
     if generated and incomplete:
@@ -1084,7 +1140,7 @@ def _validate_known_step_payload(step_type: int, data: bytes, *, generated: bool
     # the enclosing message here still enforces bounded, valid protobuf wire.
 
 
-def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
+def _project_events(rows: Sequence[_StepRow], *, desktop: bool = False) -> tuple[Event, ...]:
     events: list[Event] = []
     pending: deque[tuple[str, str]] = deque()
     emitted_calls: Counter[str] = Counter()
@@ -1094,6 +1150,9 @@ def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
         payload = _optional_bytes(outer, payload_number) if payload_number else None
         provenance = Provenance(row.index, f"antigravity_step_{row.step_type}")
         timestamp = _step_timestamp(row.metadata)
+        if row.projection_error:
+            events.append(_opaque_event(row, row.projection_error, timestamp))
+            continue
         if row.step_type == STEP_TYPE_USER_INPUT and payload is not None:
             fields = _decode_message(payload)
             text = _optional_text(fields, 2) or _optional_text(fields, 1)
@@ -1136,7 +1195,15 @@ def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
                 )
             call_values = _bytes_values(fields, 7)
             for block_index, call_data in enumerate(call_values):
-                call_id, name, arguments = _decode_tool_call(call_data)
+                try:
+                    call_id, name, arguments = _decode_tool_call(call_data)
+                except SessionMigrateError:
+                    if not desktop:
+                        raise
+                    events.append(
+                        _opaque_event(row, "antigravity_unprojectable_tool_call", timestamp)
+                    )
+                    continue
                 emitted_calls[call_id] += 1
                 pending.append((call_id, name))
                 events.append(
@@ -1159,9 +1226,17 @@ def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
                 events.append(_opaque_event(row, "antigravity_empty_planner_response", timestamp))
             continue
         if row.step_type == STEP_TYPE_GENERIC and payload is not None:
-            fields = _decode_message(payload)
-            result_fields = _decode_message(_required_bytes(fields, 2, "generic result"))
-            result_text = _required_text(result_fields, 1, "generic result text", allow_empty=True)
+            try:
+                fields = _decode_message(payload)
+                result_fields = _decode_message(_required_bytes(fields, 2, "generic result"))
+                result_text = _required_text(
+                    result_fields, 1, "generic result text", allow_empty=True
+                )
+            except SessionMigrateError:
+                if not desktop:
+                    raise
+                events.append(_opaque_event(row, "antigravity_unprojectable_step", timestamp))
+                continue
             linked_call_id = _generic_result_call_id(result_fields)
             pending_index = next(
                 (
@@ -1200,7 +1275,16 @@ def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
             call_id: str | None = None
             tool_name: str | None = None
             if native_call is not None:
-                call_id, tool_name, arguments = _decode_tool_call(native_call)
+                try:
+                    call_id, tool_name, arguments = _decode_tool_call(native_call)
+                except SessionMigrateError:
+                    if not desktop:
+                        raise
+                    native_call = None
+                    events.append(
+                        _opaque_event(row, "antigravity_unprojectable_tool_call", timestamp)
+                    )
+            if native_call is not None:
                 if not emitted_calls[call_id]:
                     events.append(
                         Event(
@@ -1235,7 +1319,12 @@ def _project_events(rows: Sequence[_StepRow]) -> tuple[Event, ...]:
             else:
                 events.append(_opaque_event(row, "antigravity_mcp_without_text", timestamp))
             continue
-        projected = _project_observed_tool(row, payload, pending, timestamp)
+        try:
+            projected = _project_observed_tool(row, payload, pending, timestamp)
+        except SessionMigrateError:
+            if not desktop:
+                raise
+            projected = None
         if projected is not None:
             events.append(projected)
         else:
@@ -1700,7 +1789,7 @@ def _read_summary_metadata(path: Path, session_id: str) -> tuple[str | None, Pat
         if info.st_size > MAX_NATIVE_BYTES:
             return None, None
         uri = f"file:{quote(str(summaries_path.resolve()), safe='/')}?mode=ro"
-        with sqlite3.connect(uri, uri=True, timeout=5) as db:
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
             db.execute("PRAGMA trusted_schema=OFF")
             _validate_summary_schema(db)
             row = db.execute(
@@ -1746,7 +1835,7 @@ def _ensure_summary_database(path: Path, *, current: bool = False) -> None:
             os.chmod(path, 0o600)
         except OSError as exc:
             raise SessionMigrateError("cannot make Antigravity summary database private") from exc
-        with sqlite3.connect(path, timeout=5) as db:
+        with _sqlite(path) as db:
             db.execute("PRAGMA trusted_schema=OFF")
             _validate_summary_schema(db)
             if current:
@@ -1758,7 +1847,7 @@ def _ensure_summary_database(path: Path, *, current: bool = False) -> None:
     ) as directory:
         staged = Path(directory) / "conversation_summaries.db"
         try:
-            with sqlite3.connect(staged) as db:
+            with _sqlite(staged) as db:
                 db.executescript(
                     """
                     CREATE TABLE conversation_summaries (
@@ -1931,6 +2020,35 @@ def _validate_summary_schema(db: sqlite3.Connection) -> None:
         raise
     except sqlite3.Error as exc:
         raise SessionMigrateError("Antigravity summary database schema is invalid") from exc
+
+
+@contextmanager
+def _sqlite(
+    database: Any,
+    *,
+    uri: bool = False,
+    timeout: float = 5.0,
+    autocommit: bool = False,
+) -> Iterator[sqlite3.Connection]:
+    """SQLite connection that commits/rolls back like ``with connection`` but closes.
+
+    The sqlite3 context manager only commits or rolls back; it never closes
+    the connection. Windows then refuses to delete the still-open database
+    file when a temporary directory is cleaned up, so every connection is
+    closed deterministically here.
+    """
+
+    connection = sqlite3.connect(
+        database,
+        uri=uri,
+        timeout=timeout,
+        isolation_level=None if autocommit else "",
+    )
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 
 def _absolute_no_follow(path: Path) -> Path:
