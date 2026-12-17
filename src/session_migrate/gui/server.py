@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlparse
 
 from session_migrate import __version__
 from session_migrate.catalog import default_catalog_path
+from session_migrate.formats import antigravity
 from session_migrate.model import AgentFormat, TargetFormat
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -49,7 +50,7 @@ FORMAT_LABELS: dict[str, str] = {
     "omp": "Oh My Pi",
     "opencode": "OpenCode",
     "copilot": "GitHub Copilot CLI",
-    "antigravity": "Antigravity CLI",
+    "antigravity": "Antigravity",
     "cursor": "Cursor Agent",
     "vibe": "Mistral Vibe",
     "muse": "Muse Code",
@@ -96,18 +97,59 @@ def _record_history(op: str, ok: bool, summary: str) -> dict[str, Any]:
         return entry
 
 
+def _antigravity_variants() -> list[dict[str, Any]]:
+    """Two selectable Antigravity sections: CLI and Desktop stores.
+
+    Desktop is a read-only source (its picker/search indexes have no
+    validated writer), so only the CLI variant is offered as a target.
+    """
+
+    return [
+        {
+            "id": "antigravity-cli",
+            "label": "Antigravity CLI",
+            "format": "antigravity",
+            "root": str(antigravity.app_data_home()),
+            "source": True,
+            "target": True,
+        },
+        {
+            "id": "antigravity-desktop",
+            "label": "Antigravity Desktop",
+            "format": "antigravity",
+            "root": str(antigravity.desktop_data_home()),
+            "source": True,
+            "target": False,
+        },
+    ]
+
+
 def format_catalog() -> list[dict[str, Any]]:
     """Return the eighteen supported formats with display metadata."""
-    return [
+    formats = [
         {
             "id": value,
             "label": FORMAT_LABELS.get(value, value),
             "source": value in _AGENT_VALUES,
             "target": value in _TARGET_VALUES,
             "note": FORMAT_NOTES.get(value, ""),
+            "variants": _antigravity_variants() if value == "antigravity" else [],
         }
         for value in FORMAT_LABELS
     ]
+    for entry in formats:
+        if not entry["variants"]:
+            entry["variants"] = [
+                {
+                    "id": entry["id"],
+                    "label": entry["label"],
+                    "format": entry["id"],
+                    "root": None,
+                    "source": entry["source"],
+                    "target": entry["target"],
+                }
+            ]
+    return formats
 
 
 class ApiError(Exception):
@@ -248,6 +290,7 @@ def _catalog_query_args(body: dict[str, Any]) -> list[str]:
     if fmt:
         args += ["--format", fmt]
     for field, flag in (
+        ("roots", "--root"),
         ("status", "--status"),
         ("kind", "--kind"),
         ("lifecycle", "--lifecycle"),

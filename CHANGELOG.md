@@ -6,6 +6,10 @@ here. Native format compatibility is documented separately in
 
 ## Unreleased
 
+- Split Antigravity into two separate front-end sections, Antigravity CLI
+  and Antigravity Desktop, each scoped to its own store; the Desktop entry
+  is source-only. Add a `catalog list/search --root PATH` filter (also
+  exposed by the dashboard) so entries can be scoped to one native home.
 - Read Antigravity Desktop sessions as an Antigravity source: the catalog
   discovers both `~/.gemini/antigravity` (Desktop) and
   `~/.gemini/antigravity-cli` (CLI) by default, Desktop trajectory markers

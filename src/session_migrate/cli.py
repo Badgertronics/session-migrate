@@ -788,6 +788,13 @@ def _expanded_path(value: str) -> Path:
 def _add_catalog_query_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--format", choices=tuple(AgentFormat), help="filter by source format")
     parser.add_argument(
+        "--root",
+        type=_expanded_path,
+        action="append",
+        default=[],
+        help="only sessions under this registered native home (repeatable)",
+    )
+    parser.add_argument(
         "--status", action="append", default=[], help="filter by catalog status (repeatable)"
     )
     parser.add_argument(
@@ -888,6 +895,7 @@ def _run_catalog(args: argparse.Namespace) -> int:
                 include_paths=args.include_paths,
                 include_missing=args.include_missing,
                 agent_format=AgentFormat(args.format) if args.format else None,
+                roots=args.root,
                 statuses=args.status,
                 kinds=args.kind,
                 lifecycles=args.lifecycle,

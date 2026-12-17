@@ -1758,6 +1758,7 @@ class Catalog:
         include_paths: bool = False,
         include_missing: bool = False,
         agent_format: AgentFormat | None = None,
+        roots: Sequence[Path] = (),
         statuses: Sequence[str] = (),
         kinds: Sequence[str] = (),
         lifecycles: Sequence[str] = (),
@@ -1777,6 +1778,13 @@ class Catalog:
         if agent_format:
             where.append("s.format = ?")
             parameters.append(agent_format.value)
+        if roots:
+            # Scope to specific registered stores (for example Antigravity's
+            # CLI home versus its Desktop home) without exposing paths in
+            # results unless include_paths is set.
+            normalized_roots = [str(_absolute(root)) for root in roots]
+            where.append(f"r.path IN ({','.join('?' for _ in normalized_roots)})")
+            parameters.extend(normalized_roots)
         if statuses:
             where.append(f"s.status IN ({','.join('?' for _ in statuses)})")
             parameters.extend(statuses)

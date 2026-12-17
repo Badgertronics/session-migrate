@@ -59,7 +59,7 @@ Press `Ctrl+C` to stop.
 | Import | Install into the target tool's native store. **Dry-run is on by default**; a real install asks for confirmation | `import` |
 | Transfer | Find a session by catalog ID, by title, or by native ID + source format, then import it (dry-run default) | `transfer` |
 | Catalog | Refresh, list, and search indexed sessions; open entry details; add/remove extra roots; jump from an entry straight into Transfer | `catalog refresh/list/search/show/roots` |
-| Formats | All eighteen harnesses with source/target tags; one click sets a format as source or target everywhere | — |
+| Formats | All eighteen harnesses with source/target tags; one click sets a format as source or target everywhere. Split stores appear separately: **Antigravity CLI** and **Antigravity Desktop** | — |
 | Activity | Local log of every operation you ran, with expandable engine output | — |
 
 Results show the new session ID, output and manifest paths (with copy
@@ -72,6 +72,12 @@ empty — it rescans your agent homes), **3** pick the destination harness,
 then press the single Transfer button. It performs a real transfer (no
 dry-run on this page; the Transfer page below keeps the dry-run-first
 workflow for careful work).
+
+Antigravity appears as two separate selectable sections, **Antigravity
+CLI** and **Antigravity Desktop**, each scoped to its own native store.
+The Desktop app's sessions are read-only: it is listed as a source, never
+as a destination, because its picker/search indexes have no validated
+writer. Every other harness behaves as before.
 
 ## Safety model
 

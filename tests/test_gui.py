@@ -75,6 +75,26 @@ def test_format_catalog_has_eighteen_formats() -> None:
     assert all(f["source"] and f["target"] for f in formats)
 
 
+def test_antigravity_has_two_selectable_sections() -> None:
+    """CLI and Desktop are separate front-end entries over one engine format."""
+
+    formats = {f["id"]: f for f in format_catalog()}
+    antigravity = formats["antigravity"]
+    variants = {v["id"]: v for v in antigravity["variants"]}
+    assert set(variants) == {"antigravity-cli", "antigravity-desktop"}
+    assert all(v["format"] == "antigravity" for v in variants.values())
+    assert variants["antigravity-cli"]["source"] is True
+    assert variants["antigravity-cli"]["target"] is True
+    assert variants["antigravity-desktop"]["source"] is True
+    assert variants["antigravity-desktop"]["target"] is False
+    assert variants["antigravity-cli"]["root"].endswith("antigravity-cli")
+    assert variants["antigravity-desktop"]["root"].endswith("antigravity")
+    # Every other format keeps exactly one identity variant.
+    for fmt_id, entry in formats.items():
+        if fmt_id != "antigravity":
+            assert [v["id"] for v in entry["variants"]] == [fmt_id]
+
+
 def test_health_endpoint(gui_base: str) -> None:
     status, payload = _json(gui_base, "GET", "/api/health")
     assert status == 200
@@ -284,6 +304,28 @@ def test_catalog_lifecycle_and_transfer_dry_run(gui_base: str, tmp_path: Path) -
         },
     )
     assert status == 200 and len(payload["data"]) == 1
+
+    # Root scoping separates stores of the same format (Antigravity CLI vs
+    # Desktop, or any other native home) without exposing paths.
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/catalog/list",
+        {"catalog_path": catalog_db, "roots": [str(claude_home)], "limit": 10},
+    )
+    assert status == 200 and len(payload["data"]) == 1
+    assert payload["data"][0]["path"] is None
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/catalog/list",
+        {
+            "catalog_path": catalog_db,
+            "roots": [str(tmp_path / "some-other-home")],
+            "limit": 10,
+        },
+    )
+    assert status == 200 and payload["data"] == []
 
     status, payload = _json(
         gui_base,

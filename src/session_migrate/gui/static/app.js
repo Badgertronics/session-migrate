@@ -18,7 +18,7 @@ const PAGE_META = {
 const FALLBACK_FORMATS = [
   ["claude", "Claude Code"], ["codex", "Codex"], ["pi", "Pi"], ["omp", "Oh My Pi"],
   ["opencode", "OpenCode"], ["copilot", "GitHub Copilot CLI"],
-  ["antigravity", "Antigravity CLI"], ["cursor", "Cursor Agent"], ["vibe", "Mistral Vibe"],
+  ["antigravity", "Antigravity"], ["cursor", "Cursor Agent"], ["vibe", "Mistral Vibe"],
   ["muse", "Muse Code"], ["qwen", "Qwen Code"], ["kimi", "Kimi Code"], ["grok", "Grok"],
   ["kilo", "Kilo Code"], ["openhands", "OpenHands"], ["hermes", "Hermes Agent"],
   ["mastracode", "MastraCode"], ["devin", "Devin"],
@@ -32,9 +32,32 @@ const SELECT_CONFIG = {
   "import-to": { list: "target", empty: null, value: "codex" },
   "transfer-from": { list: "source", empty: null, value: "claude" },
   "transfer-to": { list: "target", empty: null, value: "codex" },
-  "catalog-format": { list: "source", empty: "All formats", value: "" },
   "root-format": { list: "source", empty: null, value: "claude" },
 };
+
+/* A format can expose several selectable entries ("variants") - Antigravity
+   has a CLI store and a Desktop store. Non-split formats have exactly one
+   variant whose id equals the engine format id. */
+let variantById = new Map();
+
+function rebuildVariantIndex() {
+  variantById = new Map();
+  for (const f of formatsCache) {
+    const variants = Array.isArray(f.variants) && f.variants.length
+      ? f.variants
+      : [{ id: f.id, label: f.label, format: f.id, root: null, source: f.source, target: f.target }];
+    for (const v of variants) variantById.set(v.id, v);
+  }
+}
+
+function variant(id) {
+  return variantById.get(id) || {
+    id, label: fmtLabel(id), format: id, root: null, source: true, target: true,
+  };
+}
+
+const sourceChoices = () => [...variantById.values()].filter((v) => v.source);
+const targetChoices = () => [...variantById.values()].filter((v) => v.target);
 
 let formatsCache = FALLBACK_FORMATS.slice();
 let transferMode = "catalog_id";
@@ -190,6 +213,7 @@ $$("[data-goto]").forEach((el) => el.addEventListener("click", () => navigate(el
 /* ---------------- format selects ---------------- */
 function populateSelects(formats) {
   formatsCache = formats;
+  rebuildVariantIndex();
   for (const [id, cfg] of Object.entries(SELECT_CONFIG)) {
     const select = $(id);
     if (!select) continue;
@@ -211,6 +235,17 @@ function populateSelects(formats) {
       ? previous : cfg.value;
     select.value = wanted ?? "";
   }
+  // The catalog filter lists the split entries (Antigravity CLI / Desktop),
+  // so a query can be scoped to one native store.
+  const catalogSelect = $("catalog-format");
+  if (catalogSelect) {
+    const previous = catalogSelect.value;
+    catalogSelect.innerHTML = '<option value="">All formats</option>' +
+      sourceChoices().map((v) =>
+        `<option value="${esc(v.id)}">${esc(v.label)}` +
+        `${v.id !== v.format ? ` (${esc(v.format)})` : ""}</option>`).join("");
+    catalogSelect.value = variantById.has(previous) ? previous : "";
+  }
   renderQuickChips();
   updateQuickSummary();
   renderFormats($("formats-filter").value || "");
@@ -225,22 +260,20 @@ let quickSessions = [];
 let quickSelectedId = null;
 
 function renderQuickChips() {
-  const make = (containerId, selected, kind, onPick) => {
+  const make = (containerId, selected, kind, choices, onPick) => {
     const box = $(containerId);
     if (!box) return;
-    const formats = formatsCache.filter((f) =>
-      kind === "source" ? f.source : f.target);
-    box.innerHTML = formats.map((f) => {
-      const isSelected = f.id === selected;
+    box.innerHTML = choices.map((v) => {
+      const isSelected = v.id === selected;
       return `<button type="button" class="quick-chip${isSelected ? " is-selected" : ""}"` +
-        ` data-quick-kind="${kind}" value="${esc(f.id)}" aria-pressed="${isSelected}">` +
-        `${esc(f.label)}<span class="chip-id">${esc(f.id)}</span></button>`;
+        ` data-quick-kind="${kind}" value="${esc(v.id)}" aria-pressed="${isSelected}">` +
+        `${esc(v.label)}<span class="chip-id">${esc(v.id)}</span></button>`;
     }).join("");
     box.querySelectorAll(".quick-chip").forEach((btn) =>
       btn.addEventListener("click", () => onPick(btn.value)));
   };
-  make("quick-source-formats", quickSource, "source", setQuickSource);
-  make("quick-target-formats", quickTarget, "target", setQuickTarget);
+  make("quick-source-formats", quickSource, "source", sourceChoices(), setQuickSource);
+  make("quick-target-formats", quickTarget, "target", targetChoices(), setQuickTarget);
 }
 
 function setQuickSource(id) {
@@ -277,9 +310,10 @@ function updateQuickSummary() {
     return;
   }
   btn.disabled = false;
-  btn.textContent = `Transfer to ${fmtLabel(quickTarget)}`;
+  btn.textContent = `Transfer to ${variant(quickTarget).label}`;
   const title = entry.title || entry.session_id || entry.filename_session_id || "session";
-  summary.textContent = `${fmtLabel(quickSource)} → ${fmtLabel(quickTarget)} · ${title}`;
+  summary.textContent =
+    `${variant(quickSource).label} → ${variant(quickTarget).label} · ${title}`;
 }
 
 function renderQuickSessions() {
@@ -304,7 +338,7 @@ function renderQuickSessions() {
   const empty = $("quick-sessions-empty");
   if (quickSessions.length === 0) {
     empty.hidden = false;
-    empty.textContent = `No ${fmtLabel(quickSource)} sessions found yet. ` +
+    empty.textContent = `No ${variant(quickSource).label} sessions found yet. ` +
       "Click “Refresh sessions” to scan your agent homes.";
   } else if (filtered.length === 0) {
     empty.hidden = false;
@@ -330,8 +364,11 @@ async function loadQuickSessions() {
   if (loading) loading.hidden = false;
   if (error) { error.hidden = true; error.innerHTML = ""; }
   try {
+    const source = variant(quickSource);
     const payload = await apiPost("/api/catalog/list", withCatalog({
-      format: quickSource, limit: 200,
+      format: source.format,
+      roots: source.root ? [source.root] : [],
+      limit: 200,
     }));
     quickSessions = Array.isArray(payload.data) ? payload.data : [];
     if (quickSelectedId &&
@@ -376,7 +413,7 @@ $("btn-quick-transfer")?.addEventListener("click", async () => {
     button: $("btn-quick-transfer"), prefix: "quick", op: "Transfer",
     fn: () => apiPost("/api/transfer", withCatalog({
       mode: "catalog_id", catalog_id: entry.catalog_id,
-      to: quickTarget, dry_run: false,
+      to: variant(quickTarget).format, dry_run: false,
     })),
   });
 });
@@ -741,8 +778,11 @@ $("form-transfer").addEventListener("submit", async (event) => {
 
 /* ---------------- catalog ---------------- */
 function catalogQueryBody() {
+  const selected = $("catalog-format").value || null;
+  const scope = selected ? variant(selected) : null;
   return withCatalog({
-    format: $("catalog-format").value || null,
+    format: scope ? scope.format : null,
+    roots: scope && scope.root ? [scope.root] : [],
     limit: Number($("catalog-limit").value || 50),
     include_paths: $("catalog-include-paths").checked,
     query: $("catalog-query").value.trim(),
@@ -965,24 +1005,47 @@ $("form-root-add").addEventListener("submit", async (event) => {
 });
 
 /* ---------------- formats page ---------------- */
+function formatTiles() {
+  const tiles = [];
+  for (const f of formatsCache) {
+    const variants = Array.isArray(f.variants) && f.variants.length > 1 ? f.variants : null;
+    if (!variants) {
+      tiles.push({
+        key: f.id, label: f.label, formatId: f.id,
+        source: f.source, target: f.target, note: f.note || "",
+      });
+      continue;
+    }
+    for (const v of variants) {
+      tiles.push({
+        key: v.id, label: v.label, formatId: v.format,
+        source: v.source, target: v.target, note: f.note || "",
+      });
+    }
+  }
+  return tiles;
+}
+
 function renderFormats(filterText = "") {
   const grid = $("formats-grid");
   const needle = filterText.trim().toLowerCase();
-  const list = formatsCache.filter((f) =>
-    !needle || f.id.includes(needle) || f.label.toLowerCase().includes(needle));
+  const list = formatTiles().filter((t) =>
+    !needle || t.key.toLowerCase().includes(needle) || t.label.toLowerCase().includes(needle));
   $("formats-empty").hidden = list.length !== 0;
-  grid.innerHTML = list.map((f) => `
+  grid.innerHTML = list.map((t) => `
     <article class="format-tile">
-      <h3>${esc(f.label)}</h3>
-      <span class="fid">${esc(f.id)}</span>
-      ${f.note ? `<p>${esc(f.note)}</p>` : ""}
+      <h3>${esc(t.label)}</h3>
+      <span class="fid">${esc(t.key)}</span>
+      ${t.note ? `<p>${esc(t.note)}</p>` : ""}
       <div class="route-tags">
-        ${f.source ? `<span class="route-tag">SOURCE</span>` : ""}
-        ${f.target ? `<span class="route-tag">TARGET</span>` : ""}
+        ${t.source ? `<span class="route-tag">SOURCE</span>` : ""}
+        ${t.target ? `<span class="route-tag">TARGET</span>` : ""}
       </div>
       <div class="result-actions">
-        <button type="button" class="btn btn-secondary btn-small" data-format-source="${esc(f.id)}">As source</button>
-        <button type="button" class="btn btn-secondary btn-small" data-format-target="${esc(f.id)}">As target</button>
+        ${t.source ? `<button type="button" class="btn btn-secondary btn-small"
+          data-format-source="${esc(t.formatId)}" data-quick-source="${esc(t.key)}">As source</button>` : ""}
+        ${t.target ? `<button type="button" class="btn btn-secondary btn-small"
+          data-format-target="${esc(t.formatId)}" data-quick-target="${esc(t.key)}">As target</button>` : ""}
       </div>
     </article>`).join("");
   grid.querySelectorAll("[data-format-source]").forEach((btn) =>
@@ -990,16 +1053,16 @@ function renderFormats(filterText = "") {
       $("convert-format").value = btn.dataset.formatSource;
       $("import-format").value = btn.dataset.formatSource;
       $("transfer-from").value = btn.dataset.formatSource;
-      setQuickSource(btn.dataset.formatSource);
-      toast(`${fmtLabel(btn.dataset.formatSource)} set as a source format.`);
+      setQuickSource(btn.dataset.quickSource);
+      toast(`${variant(btn.dataset.quickSource).label} set as a source.`);
     }));
   grid.querySelectorAll("[data-format-target]").forEach((btn) =>
     btn.addEventListener("click", () => {
       $("convert-to").value = btn.dataset.formatTarget;
       $("import-to").value = btn.dataset.formatTarget;
       $("transfer-to").value = btn.dataset.formatTarget;
-      setQuickTarget(btn.dataset.formatTarget);
-      toast(`${fmtLabel(btn.dataset.formatTarget)} set as a target format.`);
+      setQuickTarget(btn.dataset.quickTarget);
+      toast(`${variant(btn.dataset.quickTarget).label} set as a target.`);
     }));
 }
 $("formats-filter").addEventListener("input", (e) => renderFormats(e.target.value));

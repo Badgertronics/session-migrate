@@ -119,16 +119,54 @@ def main() -> int:
         # flow: source harness -> session list -> destination -> Transfer.
         page.locator('[data-nav="overview"]').click()
         check(page.locator(".route-packet").count() == 0, "no animated packet dot anymore")
+        # Antigravity is split into two selectable sections (CLI/Desktop) for
+        # sources; only the CLI is a writable destination.
         check(
-            page.locator("#quick-source-formats .quick-chip").count() == 18,
-            "18 source harness chips",
+            page.locator("#quick-source-formats .quick-chip").count() == 19,
+            "19 source harness chips (Antigravity CLI + Desktop)",
         )
         check(
             page.locator("#quick-target-formats .quick-chip").count() == 18,
             "18 destination harness chips",
         )
+        check(
+            page.locator('#quick-source-formats .quick-chip[value="antigravity-cli"]').count() == 1
+            and page.locator(
+                '#quick-source-formats .quick-chip[value="antigravity-desktop"]'
+            ).count()
+            == 1,
+            "Antigravity CLI and Desktop are separate source sections",
+        )
+        check(
+            page.locator('#quick-target-formats .quick-chip[value="antigravity-desktop"]').count()
+            == 0,
+            "Antigravity Desktop is not offered as a destination",
+        )
+        page.locator('#quick-source-formats .quick-chip[value="antigravity-desktop"]').click()
+        page.wait_for_function(
+            "() => document.querySelector('#quick-sessions-empty')"
+            " && !document.querySelector('#quick-sessions-empty').hidden"
+            " && document.querySelector('#quick-sessions-empty')"
+            ".textContent.includes('Antigravity Desktop')",
+            timeout=60_000,
+        )
+        check(True, "Desktop section lists only the Desktop store")
+        page.locator('#quick-source-formats .quick-chip[value="antigravity-cli"]').click()
+        page.wait_for_function(
+            "() => document.querySelector('#quick-sessions-empty')"
+            " && document.querySelector('#quick-sessions-empty')"
+            ".textContent.includes('Antigravity CLI')",
+            timeout=60_000,
+        )
+        check(True, "CLI section lists only the CLI store")
         page.locator("#settings-catalog-path").fill(str(catalog_db))
         page.locator("#btn-settings-save").click()
+        catalog_options = page.locator("#catalog-format option").all_inner_texts()
+        check(
+            any("Antigravity CLI" in text for text in catalog_options)
+            and any("Antigravity Desktop" in text for text in catalog_options),
+            "catalog filter offers both Antigravity sections",
+        )
         page.locator('#quick-source-formats button[value="claude"]').click()
         page.wait_for_function(
             "() => document.querySelectorAll('#quick-sessions-list .quick-session').length === 1",
@@ -141,7 +179,7 @@ def main() -> int:
         page.locator('#quick-target-formats button[value="codex"]').click()
         transfer_btn = page.locator("#btn-quick-transfer")
         check(transfer_btn.is_enabled(), "transfer button enables after picking a session")
-        check("Codex (codex)" in transfer_btn.inner_text(), "transfer button names the target")
+        check("Transfer to Codex" in transfer_btn.inner_text(), "transfer button names the target")
         page.screenshot(path=str(OUT_DIR / "01-overview-quick.png"), full_page=True)
         transfer_btn.click()
         page.locator("#quick-result").wait_for(state="visible", timeout=120_000)
@@ -159,7 +197,12 @@ def main() -> int:
         page.locator('[data-nav="formats"]').click()
         tiles = page.locator(".format-tile")
         tiles.first.wait_for(state="visible")
-        check(tiles.count() == 18, "18 format tiles")
+        check(tiles.count() == 19, "19 format tiles (Antigravity split into CLI/Desktop)")
+        check(
+            page.locator('.format-tile:has-text("Antigravity Desktop")').count() == 1
+            and page.locator('.format-tile:has-text("Antigravity CLI")').count() == 1,
+            "Antigravity CLI and Desktop tiles are separate",
+        )
         page.locator("#formats-filter").fill("codex")
         page.wait_for_timeout(200)
         check(page.locator(".format-tile").count() == 1, "format filter by id narrows to codex")
@@ -168,7 +211,7 @@ def main() -> int:
         check(page.locator(".format-tile").count() == 1, "format filter by label narrows")
         page.locator("#formats-filter").fill("")
         page.wait_for_timeout(200)
-        check(page.locator(".format-tile").count() == 18, "format filter clears to all 18")
+        check(page.locator(".format-tile").count() == 19, "format filter clears to all 19 tiles")
         page.screenshot(path=str(OUT_DIR / "02-formats.png"), full_page=True)
 
         # ---- inspect: valid -------------------------------------------
