@@ -338,6 +338,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="fully parse and dry-convert changed candidate sessions",
     )
     refresh_parser.add_argument("--json", action="store_true", help="print JSON")
+    refresh_parser.add_argument(
+        "--progress",
+        action="store_true",
+        help="print per-root and per-file progress lines to stderr",
+    )
 
     roots_parser = catalog_commands.add_parser("roots", help="manage persistent source roots")
     roots_commands = roots_parser.add_subparsers(dest="roots_command", required=True)
@@ -849,6 +854,11 @@ def _run_catalog(args: argparse.Namespace) -> int:
                 discover_under=args.discover_under,
                 include_auto=not args.no_auto_roots,
                 validate=args.validate,
+                progress=(
+                    (lambda line: print(line, file=sys.stderr, flush=True))
+                    if args.progress
+                    else None
+                ),
             )
             data = result.to_dict()
             if args.json:

@@ -151,8 +151,13 @@ to a fresh temporary directory, and exits non-zero on the first failure.
 - **Catalog looks empty** — click *Refresh catalog* first, then *List all*.
   Sessions are discovered only inside configured/registered agent homes,
   exactly like the CLI.
-- **Operation timed out** — raise `--timeout`, or run the same step from
-  the terminal to see where it is slow.
+- **Refresh looks slow** — catalog refresh runs as a background job in the
+  dashboard and shows a live log (each root, then "x/y files"). The first
+  scan of a large Antigravity Desktop store can take several minutes; later
+  refreshes only re-read changed files.
+- **Operation timed out** — only non-refresh operations are bound by
+  `--timeout`. Raise it, or run the same step from the terminal to see
+  where it is slow.
 
 ## Upstream credit
 

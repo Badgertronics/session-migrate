@@ -145,6 +145,12 @@ code, .mono { font-family: var(--font-mono); font-size: .86em; }
 .quick-chip.is-selected .chip-id { color: var(--amber); }
 .chip-id { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--ink-3); margin-left: 5px; }
 .quick-status { color: var(--ink-2); margin: 14px 0 0; }
+.job-log {
+  background: var(--rail); color: #d7e5da; border-radius: var(--radius-sm);
+  padding: 12px 14px; margin: 12px 0 0; max-height: 220px; overflow: auto;
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+}
 .quick-sessions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-height: 340px; overflow-y: auto; }
 .quick-session {
   display: flex; gap: 12px; align-items: flex-start; cursor: pointer;

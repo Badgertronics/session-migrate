@@ -925,6 +925,8 @@ def test_auto_roots_are_bounded_to_defaults_environment_and_ancestors(
     default_claude.mkdir(parents=True)
     (user_home / ".pi" / "agent" / "sessions").mkdir(parents=True)
     (user_home / ".omp" / "agent" / "sessions").mkdir(parents=True)
+    (user_home / ".gemini" / "antigravity-cli" / "conversations").mkdir(parents=True)
+    (user_home / ".gemini" / "antigravity" / "conversations").mkdir(parents=True)
     custom_codex = tmp_path / "custom-codex"
     (custom_codex / "sessions").mkdir(parents=True)
     project = tmp_path / "work" / "nested"

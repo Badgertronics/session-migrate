@@ -6,6 +6,7 @@ import http.client
 import json
 import shutil
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -356,6 +357,52 @@ def test_catalog_lifecycle_and_transfer_dry_run(gui_base: str, tmp_path: Path) -
     assert status == 200, payload
     assert payload["data"]["target_format"] == "codex"
     assert payload["data"]["dry_run"] is True
+
+
+def test_streamed_refresh_job_reports_progress(gui_base: str, tmp_path: Path) -> None:
+    """A refresh can run as a background job with a live 'x of y' log.
+
+    Regression test for the dashboard timing out after 300 s while the
+    first full scan of a large Antigravity Desktop store was still running.
+    """
+
+    catalog_db = str(tmp_path / "job-catalog.sqlite3")
+    claude_home = tmp_path / "job-claude-home"
+    project_dir = claude_home / "projects" / "-work"
+    project_dir.mkdir(parents=True)
+    shutil.copy(FIXTURE, project_dir / f"{FIXTURE_SESSION_ID}.jsonl")
+
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/catalog/refresh",
+        {
+            "catalog_path": catalog_db,
+            "claude_root": str(claude_home),
+            "no_auto_roots": True,
+            "stream": True,
+        },
+    )
+    assert status == 200, payload
+    job = payload["job"]
+    assert job["id"].startswith("job-")
+    assert job["status"] in {"running", "done"}
+
+    deadline = time.monotonic() + 120
+    while job["status"] == "running" and time.monotonic() < deadline:
+        time.sleep(0.3)
+        status, payload = _json(gui_base, "GET", f"/api/jobs/{job['id']}")
+        assert status == 200
+        job = payload["job"]
+    assert job["status"] == "done", job
+    assert job["data"]["files_seen"] == 1
+    log = "\n".join(job["lines"])
+    assert "scanning" in log
+    assert "[1/1]" in log
+    assert "1/1 files" in log
+
+    status, payload = _json(gui_base, "GET", "/api/jobs/job-does-not-exist")
+    assert status == 404
 
 
 def test_catalog_validation_and_roots(gui_base: str, tmp_path: Path) -> None:

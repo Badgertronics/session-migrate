@@ -969,7 +969,9 @@ class Catalog:
         cwd: Path | None = None,
         environ: Mapping[str, str] | None = None,
         home: Path | None = None,
+        progress: Callable[[str], None] | None = None,
     ) -> RefreshResult:
+        emit = progress or (lambda line: None)
         if include_auto:
             for agent_format, path, source in auto_roots(cwd=cwd, environ=environ, home=home):
                 self.add_root(agent_format, path, source=source)
@@ -1026,10 +1028,18 @@ class Catalog:
             "missing": 0,
             "root_errors": 0,
         }
-        for root in self.roots(enabled_only=True):
-            result = self._refresh_root(root, validate=validate)
+        scan_roots = self.roots(enabled_only=True)
+        emit(f"scanning {len(scan_roots)} root(s)")
+        for position, root in enumerate(scan_roots, 1):
+            emit(f"[{position}/{len(scan_roots)}] {root.format}: {root.path}")
+            result = self._refresh_root(root, validate=validate, progress=emit)
             for key in totals:
                 totals[key] += result[key]
+            emit(
+                f"    seen={result['files_seen']} scanned={result['scanned']} "
+                f"unchanged={result['unchanged']} missing={result['missing']} "
+                f"root_errors={result['root_errors']}"
+            )
 
         finished = _utc_now()
         self._connection.execute(
@@ -1062,7 +1072,14 @@ class Catalog:
             root_errors=totals["root_errors"],
         )
 
-    def _refresh_root(self, root: CatalogRoot, *, validate: bool) -> dict[str, int]:
+    def _refresh_root(
+        self,
+        root: CatalogRoot,
+        *,
+        validate: bool,
+        progress: Callable[[str], None] | None = None,
+    ) -> dict[str, int]:
+        emit = progress or (lambda line: None)
         if root.format in {AgentFormat.OPENCODE.value, AgentFormat.KILO.value}:
             return self._refresh_opencode_root(root)
         if root.format == AgentFormat.HERMES.value:
@@ -1128,9 +1145,12 @@ class Catalog:
         }
         seen: set[str] = set()
         now = _utc_now()
+        total_candidates = len(candidates)
         try:
             self._connection.execute("BEGIN")
-            for path in candidates:
+            for position, path in enumerate(candidates, 1):
+                if position == total_candidates or position % 25 == 0:
+                    emit(f"    {position}/{total_candidates} files")
                 relative = path.relative_to(root_path).as_posix()
                 seen.add(relative)
                 counts["files_seen"] += 1

@@ -184,6 +184,50 @@ async function apiPost(path, body) {
   return payload;
 }
 
+async function apiGet(path) {
+  let response;
+  try {
+    response = await fetch(path, { headers: { Accept: "application/json" } });
+  } catch {
+    throw new Error("Could not reach the local dashboard server. Is it still running?");
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.ok === false) {
+    throw new Error(payload.error || `Request failed (${response.status}).`);
+  }
+  return payload;
+}
+
+/* Run a long CLI operation as a server job and stream its progress log. */
+async function runStreamedRefresh(body, logEl) {
+  const start = await apiPost("/api/catalog/refresh", withCatalog({ ...body, stream: true }));
+  const jobId = start.job.id;
+  let rendered = 0;
+  const render = (job) => {
+    if (!logEl) return;
+    logEl.hidden = false;
+    const lines = job.lines || [];
+    if (lines.length !== rendered) {
+      logEl.textContent = lines.join("\n");
+      rendered = lines.length;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+  };
+  render(start.job);
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const payload = await apiGet(`/api/jobs/${encodeURIComponent(jobId)}`);
+    const job = payload.job;
+    render(job);
+    if (job.status === "done") return job;
+    if (job.status === "error") {
+      const err = new Error(job.error || "Refresh failed.");
+      err.detail = (job.lines || []).join("\n");
+      throw err;
+    }
+  }
+}
+
 function catalogPath() {
   return ($("settings-catalog-path").value || "").trim() || null;
 }
@@ -396,7 +440,7 @@ $("quick-sessions-filter")?.addEventListener("input", renderQuickSessions);
 $("btn-quick-refresh")?.addEventListener("click", async () => {
   setBusy($("btn-quick-refresh"), true, "Refreshing…");
   try {
-    await apiPost("/api/catalog/refresh", withCatalog({ validate: false }));
+    await runStreamedRefresh({ validate: false }, $("quick-refresh-log"));
     toast("Session list refreshed.");
     await loadQuickSessions();
   } catch (err) {
@@ -862,11 +906,11 @@ $("btn-catalog-refresh").addEventListener("click", async () => {
   setBusy($("btn-catalog-refresh"), true, "Refreshing…");
   setCatalogStatus("Scanning configured agent homes…");
   try {
-    const payload = await apiPost("/api/catalog/refresh", withCatalog({
+    const job = await runStreamedRefresh({
       validate: $("catalog-validate").checked,
       discover_under: $("catalog-discover-under").value.trim() || null,
-    }));
-    const data = payload.data || {};
+    }, $("catalog-refresh-log"));
+    const data = job.data || {};
     const errors = Number(data.root_errors || 0);
     setCatalogStatus(
       `Refresh complete: ${numberFmt(data.files_seen)} files seen, ` +

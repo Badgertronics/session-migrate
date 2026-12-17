@@ -99,6 +99,31 @@ def main() -> int:
             "seed catalog refresh",
         )
 
+        # ---- streamed refresh job shows a live progress log -----------
+        job_check = page.evaluate(
+            """async ({db, home}) => {
+              const start = await fetch('/api/catalog/refresh', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({catalog_path: db, claude_root: home,
+                                      no_auto_roots: true, stream: true})});
+              if (start.status !== 200) return {error: 'start ' + start.status};
+              const {job} = await start.json();
+              for (let i = 0; i < 200; i++) {
+                await new Promise((r) => setTimeout(r, 300));
+                const poll = await fetch('/api/jobs/' + encodeURIComponent(job.id));
+                const body = await poll.json();
+                if (body.job.status !== 'running') {
+                  return {status: body.job.status, lines: body.job.lines};
+                }
+              }
+              return {error: 'timeout'};
+            }""",
+            {"db": str(catalog_db), "home": str(fake_claude_home)},
+        )
+        check(job_check.get("status") == "done", "streamed refresh job completes")
+        job_log = "\n".join(job_check.get("lines") or [])
+        check("files" in job_log and "scanning" in job_log, "refresh log shows progress")
+
         # ---- every nav page opens -------------------------------------
         for page_id, title in [
             ("inspect", "Inspect"),

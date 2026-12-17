@@ -81,6 +81,14 @@ _HISTORY: deque[dict[str, Any]] = deque(maxlen=100)
 _HISTORY_LOCK = threading.Lock()
 _HISTORY_COUNTER = 0
 
+# Long-running CLI operations (catalog refresh) run as background jobs so the
+# browser can poll a live log instead of hitting the HTTP timeout.
+_MAX_JOB_LOG_LINES = 800
+_MAX_JOBS = 20
+_JOBS: dict[str, dict[str, Any]] = {}
+_JOBS_LOCK = threading.Lock()
+_JOB_COUNTER = 0
+
 
 def _record_history(op: str, ok: bool, summary: str) -> dict[str, Any]:
     global _HISTORY_COUNTER
@@ -211,6 +219,101 @@ def run_cli(
         "stderr": proc.stderr,
         "command": cmd[3:],
     }
+
+
+def _job_snapshot(job: dict[str, Any]) -> dict[str, Any]:
+    with _JOBS_LOCK:
+        return {
+            "id": job["id"],
+            "status": job["status"],
+            "command": job["command"],
+            "lines": list(job["lines"]),
+            "exit_code": job["exit_code"],
+            "data": job["data"],
+            "error": job["error"],
+        }
+
+
+def get_job(job_id: str) -> dict[str, Any]:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+    if job is None:
+        raise ApiError(404, "Unknown job.")
+    return _job_snapshot(job)
+
+
+def start_cli_job(args: list[str], *, catalog_path: str | None = None) -> dict[str, Any]:
+    """Run the CLI in the background, streaming stderr progress lines.
+
+    The returned snapshot can be polled through :func:`get_job` until the
+    status is ``done`` or ``error``. Long catalog refreshes no longer hit
+    the HTTP timeout, and the browser can show how many files were read.
+    """
+    global _JOB_COUNTER
+    cmd: list[str] = [sys.executable, "-m", "session_migrate"]
+    if catalog_path:
+        cmd += ["--catalog", str(Path(catalog_path).expanduser())]
+    cmd += list(args)
+    with _JOBS_LOCK:
+        _JOB_COUNTER += 1
+        job_id = f"job-{_JOB_COUNTER}"
+        job: dict[str, Any] = {
+            "id": job_id,
+            "status": "running",
+            "command": cmd[3:],
+            "lines": [],
+            "exit_code": None,
+            "data": None,
+            "error": None,
+        }
+        _JOBS[job_id] = job
+        while len(_JOBS) > _MAX_JOBS:
+            _JOBS.pop(next(iter(_JOBS)))
+
+    def append(line: str) -> None:
+        with _JOBS_LOCK:
+            lines = job["lines"]
+            lines.append(line.rstrip())
+            del lines[:-_MAX_JOB_LOG_LINES]
+
+    def worker() -> None:
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=_cli_env(),
+            )
+        except OSError as exc:
+            with _JOBS_LOCK:
+                job["status"] = "error"
+                job["error"] = f"Could not start the session-migrate engine: {exc}"
+            return
+        assert proc.stderr is not None and proc.stdout is not None
+        for line in proc.stderr:
+            append(line)
+        stdout = proc.stdout.read()
+        proc.wait()
+        data: Any = None
+        if stdout.strip():
+            try:
+                data = json.loads(stdout)
+            except json.JSONDecodeError:
+                data = None
+        with _JOBS_LOCK:
+            job["exit_code"] = proc.returncode
+            job["data"] = data
+            if proc.returncode in {0, 2} and data is not None:
+                job["status"] = "done"
+            else:
+                job["status"] = "error"
+                job["error"] = _clean_error(
+                    "\n".join(job["lines"]), "The engine reported an error."
+                )
+
+    threading.Thread(target=worker, name=f"smigrate-{job_id}", daemon=True).start()
+    return _job_snapshot(job)
 
 
 def _clean_error(stderr: str, fallback: str) -> str:
@@ -502,6 +605,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 items = list(_HISTORY)
             self._send_json(200, {"ok": True, "history": items})
             return
+        if path.startswith("/api/jobs/"):
+            job_id = path.removeprefix("/api/jobs/").strip("/")
+            self._send_json(200, {"ok": True, "job": get_job(job_id)})
+            return
         raise ApiError(404, "Unknown API route.")
 
     # -- POST endpoints -----------------------------------------------------
@@ -575,6 +682,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if body.get("validate"):
                 args.append("--validate")
             args.append("--json")
+            if body.get("stream"):
+                # Background job with a live progress log: a full scan of a
+                # large Antigravity Desktop store can exceed any HTTP timeout.
+                args.append("--progress")
+                job = start_cli_job(args, catalog_path=_catalog_path(body))
+                self._send_json(200, {"ok": True, "job": job})
+                return
             result = run_cli(args, catalog_path=_catalog_path(body), timeout=timeout)
             # refresh exits 2 when some roots had errors but still prints JSON
             if result["exit_code"] not in {0, 2} or result["data"] is None:

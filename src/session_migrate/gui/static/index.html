@@ -86,6 +86,8 @@
           <label class="visually-hidden" for="quick-sessions-filter">Filter sessions</label>
           <input id="quick-sessions-filter" type="search"
                  placeholder="Filter by title or ID…">
+          <pre id="quick-refresh-log" class="job-log" hidden
+               aria-live="polite" aria-label="Refresh progress"></pre>
           <p id="quick-sessions-loading" class="quick-status">Loading sessions…</p>
           <div id="quick-sessions-list" class="quick-sessions" role="radiogroup"
                aria-label="Sessions"></div>
@@ -399,6 +401,8 @@
           </div>
         </div>
         <p class="catalog-status" id="catalog-status" role="status"></p>
+        <pre id="catalog-refresh-log" class="job-log" hidden
+             aria-live="polite" aria-label="Refresh progress"></pre>
         <div id="catalog-error" class="error-box" hidden></div>
         <div class="table-wrap">
           <table class="catalog-table">

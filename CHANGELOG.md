@@ -6,6 +6,10 @@ here. Native format compatibility is documented separately in
 
 ## Unreleased
 
+- Run catalog refresh as a background job in the dashboard with a live
+  progress log (per root, plus "x/y files" while scanning), and add
+  `catalog refresh --progress` for terminal users. A first full scan of a
+  large Antigravity Desktop store no longer hits the 300 s HTTP timeout.
 - Split Antigravity into two separate front-end sections, Antigravity CLI
   and Antigravity Desktop, each scoped to its own store; the Desktop entry
   is source-only. Add a `catalog list/search --root PATH` filter (also
