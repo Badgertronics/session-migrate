@@ -6,6 +6,11 @@ here. Native format compatibility is documented separately in
 
 ## Unreleased
 
+- Redesign the dashboard interface: light/dark/system themes, a collapsible
+  sidebar (overlay on mobile), icon-led navigation, searchable harness
+  dropdowns with bundled logos, and per-session conversation previews with
+  an on-demand full-conversation dialog (`/api/preview` reads them
+  on demand; nothing is stored in the catalog).
 - Run catalog refresh as a background job in the dashboard with a live
   progress log (per root, plus "x/y files" while scanning), and add
   `catalog refresh --progress` for terminal users. A first full scan of a

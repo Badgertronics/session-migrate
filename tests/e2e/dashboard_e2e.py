@@ -19,6 +19,7 @@ clean.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -72,8 +73,22 @@ def main() -> int:
 
         page.on("console", _on_console)
         page.on("pageerror", lambda exc: console_errors.append(str(exc)))
+        failed_responses: list[str] = []
 
-        page.goto(BASE_URL, wait_until="networkidle")
+        def _on_response(response) -> None:
+            if response.status < 400:
+                return
+            detail = ""
+            if "/api/" in response.url:
+                with contextlib.suppress(Exception):  # diagnostics only
+                    detail = " " + response.text()[:240]
+            failed_responses.append(f"{response.status} {response.url}{detail}")
+
+        page.on("response", _on_response)
+
+        # Not networkidle: the console intentionally keeps background requests
+        # (session previews, job polling) running, so explicit waits are used.
+        page.goto(BASE_URL, wait_until="load")
         check("Session Migrate Console" in page.title(), "page title")
         page.locator("#engine-text").wait_for(state="visible")
         check(
@@ -139,51 +154,41 @@ def main() -> int:
             page.locator(f'[data-page="{page_id}"]').wait_for(state="visible")
             check(page.locator("#page-title").inner_text() == title, f"nav opens {title}")
 
-        # ---- quick transfer on the first page ---------------------------
-        # Point the dashboard at the seeded catalog, then walk the simple
-        # flow: source harness -> session list -> destination -> Transfer.
+        # ---- shell: theme + collapsible sidebar -------------------------
         page.locator('[data-nav="overview"]').click()
-        check(page.locator(".route-packet").count() == 0, "no animated packet dot anymore")
-        # Antigravity is split into two selectable sections (CLI/Desktop) for
-        # sources; only the CLI is a writable destination.
+        page.locator("#theme-toggle").click()  # system -> light
         check(
-            page.locator("#quick-source-formats .quick-chip").count() == 19,
-            "19 source harness chips (Antigravity CLI + Desktop)",
+            page.evaluate("() => document.documentElement.dataset.themePreference") == "light"
+            and page.evaluate("() => document.documentElement.dataset.theme") == "light",
+            "theme toggle switches to light",
         )
+        page.locator("#theme-toggle").click()  # light -> dark
         check(
-            page.locator("#quick-target-formats .quick-chip").count() == 18,
-            "18 destination harness chips",
+            page.evaluate("() => document.documentElement.dataset.theme") == "dark",
+            "theme toggle switches to dark",
         )
+        page.screenshot(path=str(OUT_DIR / "00-dark-mode.png"), full_page=True)
+        page.locator("#theme-toggle").click()  # dark -> system
         check(
-            page.locator('#quick-source-formats .quick-chip[value="antigravity-cli"]').count() == 1
-            and page.locator(
-                '#quick-source-formats .quick-chip[value="antigravity-desktop"]'
-            ).count()
-            == 1,
-            "Antigravity CLI and Desktop are separate source sections",
+            page.evaluate("() => document.documentElement.dataset.themePreference") == "system",
+            "theme toggle returns to system",
         )
+        page.locator("#btn-sidebar-toggle").click()
         check(
-            page.locator('#quick-target-formats .quick-chip[value="antigravity-desktop"]').count()
-            == 0,
-            "Antigravity Desktop is not offered as a destination",
+            page.locator("#app").evaluate("(el) => el.classList.contains('is-collapsed')"),
+            "sidebar collapses",
         )
-        page.locator('#quick-source-formats .quick-chip[value="antigravity-desktop"]').click()
-        page.wait_for_function(
-            "() => document.querySelector('#quick-sessions-empty')"
-            " && !document.querySelector('#quick-sessions-empty').hidden"
-            " && document.querySelector('#quick-sessions-empty')"
-            ".textContent.includes('Antigravity Desktop')",
-            timeout=60_000,
+        page.locator("#btn-sidebar-toggle").click()
+        check(
+            not page.locator("#app").evaluate("(el) => el.classList.contains('is-collapsed')"),
+            "sidebar expands again",
         )
-        check(True, "Desktop section lists only the Desktop store")
-        page.locator('#quick-source-formats .quick-chip[value="antigravity-cli"]').click()
-        page.wait_for_function(
-            "() => document.querySelector('#quick-sessions-empty')"
-            " && document.querySelector('#quick-sessions-empty')"
-            ".textContent.includes('Antigravity CLI')",
-            timeout=60_000,
-        )
-        check(True, "CLI section lists only the CLI store")
+
+        # ---- quick transfer on the first page ---------------------------
+        # Point the dashboard at the seeded catalog first (the setting lives
+        # on the Catalog page), then walk the simple flow.
+        page.locator('[data-nav="catalog"]').click()
+        page.locator(".catalog-db-setting summary").click()
         page.locator("#settings-catalog-path").fill(str(catalog_db))
         page.locator("#btn-settings-save").click()
         catalog_options = page.locator("#catalog-format option").all_inner_texts()
@@ -192,7 +197,58 @@ def main() -> int:
             and any("Antigravity Desktop" in text for text in catalog_options),
             "catalog filter offers both Antigravity sections",
         )
-        page.locator('#quick-source-formats button[value="claude"]').click()
+        page.locator('[data-nav="overview"]').click()
+        # Antigravity is split into two selectable sections (CLI/Desktop) for
+        # sources; only the CLI is a writable destination.
+        check(
+            page.locator("#quick-source-options .harness-option").count() == 19,
+            "19 source harness choices (Antigravity CLI + Desktop)",
+        )
+        check(
+            page.locator("#quick-target-options .harness-option").count() == 18,
+            "18 destination harness choices",
+        )
+        check(
+            page.locator(
+                '#quick-source-options .harness-option[data-value="antigravity-cli"]'
+            ).count()
+            == 1
+            and page.locator(
+                '#quick-source-options .harness-option[data-value="antigravity-desktop"]'
+            ).count()
+            == 1,
+            "Antigravity CLI and Desktop are separate source sections",
+        )
+        check(
+            page.locator(
+                '#quick-target-options .harness-option[data-value="antigravity-desktop"]'
+            ).count()
+            == 0,
+            "Antigravity Desktop is not offered as a destination",
+        )
+
+        def pick_harness(kind: str, value: str) -> None:
+            page.locator(f"#quick-{kind}-trigger").click()
+            page.locator(f'#quick-{kind}-options .harness-option[data-value="{value}"]').click()
+
+        pick_harness("source", "antigravity-desktop")
+        page.wait_for_function(
+            "() => document.querySelector('#quick-sessions-empty')"
+            " && !document.querySelector('#quick-sessions-empty').hidden"
+            " && document.querySelector('#quick-sessions-empty')"
+            ".textContent.includes('Antigravity Desktop')",
+            timeout=60_000,
+        )
+        check(True, "Desktop section lists only the Desktop store")
+        pick_harness("source", "antigravity-cli")
+        page.wait_for_function(
+            "() => document.querySelector('#quick-sessions-empty')"
+            " && document.querySelector('#quick-sessions-empty')"
+            ".textContent.includes('Antigravity CLI')",
+            timeout=60_000,
+        )
+        check(True, "CLI section lists only the CLI store")
+        pick_harness("source", "claude")
         page.wait_for_function(
             "() => document.querySelectorAll('#quick-sessions-list .quick-session').length === 1",
             timeout=60_000,
@@ -200,8 +256,35 @@ def main() -> int:
         check(True, "quick flow lists the seeded claude session")
         sessions_text = page.locator("#quick-sessions-list").inner_text()
         check(SESSION_ID[:8] in sessions_text, "session row shows the session id")
+
+        # ---- lazily loaded conversation previews -----------------------
+        page.wait_for_function(
+            "() => { const el = document.querySelector('[data-preview]');"
+            " return el && !el.classList.contains('is-loading')"
+            " && el.textContent.includes('ALPHA-1042'); }",
+            timeout=60_000,
+        )
+        check(True, "session row shows a conversation preview snippet")
+        page.locator("#quick-sessions-list .session-more").first.click()
+        page.locator("#conversation-modal").wait_for(state="visible")
+        page.wait_for_function(
+            "() => (document.querySelector('#conversation-body')?.textContent || '')"
+            ".includes('ALPHA-1042')",
+            timeout=60_000,
+        )
+        check(True, "conversation modal shows the session messages")
+        page.locator("#btn-conversation-more").click()
+        page.wait_for_function(
+            "() => (document.querySelector('#conversation-body')?.textContent || '')"
+            ".includes('post-compaction')",
+            timeout=60_000,
+        )
+        check(True, "full conversation loads on demand")
+        page.locator("#btn-conversation-close").click()
+        page.locator("#conversation-modal").wait_for(state="hidden")
+
         page.locator("#quick-sessions-list .quick-session input").first.check()
-        page.locator('#quick-target-formats button[value="codex"]').click()
+        pick_harness("target", "codex")
         transfer_btn = page.locator("#btn-quick-transfer")
         check(transfer_btn.is_enabled(), "transfer button enables after picking a session")
         check("Transfer to Codex" in transfer_btn.inner_text(), "transfer button names the target")
@@ -390,12 +473,27 @@ def main() -> int:
         # ---- mobile viewport: no page-level horizontal overflow ----------
         mobile = context.new_page()
         mobile.set_viewport_size({"width": 390, "height": 844})
-        mobile.goto(BASE_URL, wait_until="networkidle")
+        mobile.goto(BASE_URL, wait_until="load")
         mobile.wait_for_timeout(600)
         overflow = mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         check(overflow <= 1, f"mobile first page has no horizontal overflow (overflow={overflow})")
+        # The sidebar is off-canvas on mobile; open it from the topbar first.
+        check(
+            not mobile.locator("#sidebar").evaluate("(el) => el.classList.contains('is-open')"),
+            "mobile sidebar starts hidden",
+        )
+        mobile.locator("#btn-sidebar-mobile").click()
+        mobile.locator("#sidebar-backdrop").wait_for(state="visible")
+        check(
+            mobile.locator("#sidebar").evaluate("(el) => el.classList.contains('is-open')"),
+            "mobile menu opens the sidebar",
+        )
         mobile.locator('[data-nav="catalog"]').click()
         mobile.wait_for_timeout(400)
+        check(
+            mobile.locator("#sidebar-backdrop").is_hidden(),
+            "mobile sidebar closes after navigation",
+        )
         overflow = mobile.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         check(overflow <= 1, f"mobile catalog has no horizontal overflow (overflow={overflow})")
         mobile.screenshot(path=str(OUT_DIR / "06-mobile-catalog.png"), full_page=True)
@@ -403,6 +501,8 @@ def main() -> int:
         context.close()
         browser.close()
 
+    if failed_responses:
+        print("HTTP responses >= 400:", failed_responses)
     check(console_errors == [], f"no console/page errors (got: {console_errors[:3]})")
     print(f"E2E PASSED — screenshots in {OUT_DIR}")
     return 0

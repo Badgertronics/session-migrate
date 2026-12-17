@@ -79,6 +79,23 @@ The Desktop app's sessions are read-only: it is listed as a source, never
 as a destination, because its picker/search indexes have no validated
 writer. Every other harness behaves as before.
 
+Harnesses are chosen from searchable dropdowns that show each harness's
+logo. Each session row shows its title, ID, date, and a one-line snippet
+of the conversation start; the chat button opens the conversation, and
+*Show full conversation* loads the whole (bounded) transcript. Previews
+are read on demand and never stored in the catalog.
+
+## Interface
+
+- **Themes:** light, dark, or follow the system theme (the sun/moon/monitor
+  button in the top bar cycles them). The choice is remembered per browser.
+- **Collapsible sidebar:** the panel button collapses the navigation to an
+  icon rail on desktop; on narrow screens the sidebar opens as an overlay
+  from the menu button.
+- **Refresh log:** catalog refresh runs as a background job and streams a
+  live log (each root, then "x/y files"), so a first full scan of a large
+  store cannot time out.
+
 ## Safety model
 
 This is a single-user desktop app, not a hosted service:

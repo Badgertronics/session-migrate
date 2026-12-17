@@ -122,14 +122,26 @@ def test_index_and_static_assets(gui_base: str) -> None:
         "quick-sessions-list",
         "quick-target-formats",
         "btn-quick-transfer",
+        "quick-source-options",
+        "quick-target-options",
+        "theme-toggle",
+        "btn-sidebar-toggle",
+        "conversation-modal",
+        "harness-logo",
     ):
         assert marker in html
     assert "route-packet" not in html
-    for asset, needle in (("/static/app.css", ".sidebar"), ("/static/app.js", "navigate")):
+    for asset, needle in (
+        ("/static/app.css", ".sidebar"),
+        ("/static/app.js", "navigate"),
+        ("/static/theme.js", "prefers-color-scheme"),
+    ):
         status, _ctype, raw = _request(gui_base, "GET", asset)
         assert status == 200
         assert needle in raw.decode()
         assert "packet" not in raw.decode()
+    status, _ctype, raw = _request(gui_base, "GET", "/static/logos/claude-code.svg")
+    assert status == 200 and raw.strip()
 
 
 def test_static_traversal_and_unknown_routes_404(gui_base: str) -> None:
@@ -339,6 +351,39 @@ def test_catalog_lifecycle_and_transfer_dry_run(gui_base: str, tmp_path: Path) -
         },
     )
     assert status == 200 and payload["data"]["catalog_id"] == entry["catalog_id"]
+
+    # On-demand conversation previews (read-only; nothing is stored in the
+    # catalog). The source file is never modified.
+    source_before = Path(entry["path"]).read_bytes() if entry.get("path") else None
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/preview",
+        {"catalog_path": catalog_db, "catalog_id": entry["catalog_id"]},
+    )
+    assert status == 200, payload
+    assert payload["supported"] is True
+    assert payload["messages"][0]["role"] == "user"
+    assert "ALPHA-1042" in payload["messages"][0]["text"]
+    assert payload["total_messages"] >= 1
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/preview",
+        {"catalog_path": catalog_db, "catalog_id": entry["catalog_id"], "full": True},
+    )
+    assert status == 200 and len(payload["messages"]) >= 1
+    if source_before is not None:
+        assert Path(entry["path"]).read_bytes() == source_before
+    status, payload = _json(gui_base, "POST", "/api/preview", {"catalog_id": ""})
+    assert status == 400
+    status, payload = _json(
+        gui_base,
+        "POST",
+        "/api/preview",
+        {"catalog_path": catalog_db, "catalog_id": "0000000000000000"},
+    )
+    assert status == 422
 
     codex_home = tmp_path / "codex-home"
     status, payload = _json(

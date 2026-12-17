@@ -52,7 +52,7 @@ function rebuildVariantIndex() {
 
 function variant(id) {
   return variantById.get(id) || {
-    id, label: fmtLabel(id), format: id, root: null, source: true, target: true,
+    id, label: fmtLabel(id), format: id, root: null, source: true, target: true, logo: "",
   };
 }
 
@@ -76,6 +76,11 @@ function fmtLabel(id) {
   return found ? `${found.label} (${found.id})` : String(id || "—");
 }
 
+function logoFor(id) {
+  const found = formatsCache.find((f) => f.id === id);
+  return (found && found.logo) || "/favicon.svg";
+}
+
 function shortId(value) {
   const text = String(value ?? "");
   return text.length > 22 ? `${text.slice(0, 10)}…${text.slice(-6)}` : text;
@@ -91,7 +96,9 @@ function toast(message, kind = "ok") {
   const box = $("toasts");
   const el = document.createElement("div");
   el.className = `toast${kind === "error" ? " is-error" : kind === "warn" ? " is-warn" : ""}`;
-  el.textContent = message;
+  const icon = kind === "ok" ? "i-check-circle" : "i-alert";
+  el.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>` +
+    `<span>${esc(message)}</span>`;
   box.appendChild(el);
   window.setTimeout(() => el.remove(), 5200);
 }
@@ -251,7 +258,10 @@ function navigate(page) {
   document.title = `${PAGE_META[page][0]} — Session Migrate Console`;
   window.scrollTo({ top: 0 });
 }
-$$(".nav-item").forEach((btn) => btn.addEventListener("click", () => navigate(btn.dataset.nav)));
+$$(".nav-item").forEach((btn) => btn.addEventListener("click", () => {
+  navigate(btn.dataset.nav);
+  setMobileSidebar(false);
+}));
 $$("[data-goto]").forEach((el) => el.addEventListener("click", () => navigate(el.dataset.goto)));
 
 /* ---------------- format selects ---------------- */
@@ -303,30 +313,103 @@ let quickTarget = "codex";
 let quickSessions = [];
 let quickSelectedId = null;
 
+let pickerChoices = { source: [], target: [] };
+
 function renderQuickChips() {
-  const make = (containerId, selected, kind, choices, onPick) => {
-    const box = $(containerId);
-    if (!box) return;
-    box.innerHTML = choices.map((v) => {
-      const isSelected = v.id === selected;
-      return `<button type="button" class="quick-chip${isSelected ? " is-selected" : ""}"` +
-        ` data-quick-kind="${kind}" value="${esc(v.id)}" aria-pressed="${isSelected}">` +
-        `${esc(v.label)}<span class="chip-id">${esc(v.id)}</span></button>`;
-    }).join("");
-    box.querySelectorAll(".quick-chip").forEach((btn) =>
-      btn.addEventListener("click", () => onPick(btn.value)));
-  };
-  make("quick-source-formats", quickSource, "source", sourceChoices(), setQuickSource);
-  make("quick-target-formats", quickTarget, "target", targetChoices(), setQuickTarget);
+  pickerChoices = { source: sourceChoices(), target: targetChoices() };
+  renderPickerOptions("source", quickSource);
+  renderPickerOptions("target", quickTarget);
+  updatePickerTrigger("source", quickSource);
+  updatePickerTrigger("target", quickTarget);
 }
 
+function renderPickerOptions(kind, selected) {
+  const box = $(`quick-${kind}-options`);
+  if (!box) return;
+  const needle = ($(`quick-${kind}-search`)?.value || "").trim().toLowerCase();
+  const choices = pickerChoices[kind].filter((v) =>
+    !needle || v.label.toLowerCase().includes(needle) || v.id.toLowerCase().includes(needle));
+  box.innerHTML = choices.length
+    ? choices.map((v) => `
+      <button type="button" role="option" class="harness-option"
+              data-value="${esc(v.id)}" aria-selected="${v.id === selected}">
+        <img class="harness-logo" src="${esc(v.logo || "/favicon.svg")}" alt="" width="22" height="22">
+        <span>${esc(v.label)}</span>
+        <span class="opt-id">${esc(v.id)}</span>
+        ${v.id === selected ? '<svg class="icon opt-check" aria-hidden="true"><use href="#i-check"/></svg>' : ""}
+      </button>`).join("")
+    : '<p class="harness-empty">No harness matches that filter.</p>';
+  box.querySelectorAll(".harness-option").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      if (kind === "source") setQuickSource(btn.dataset.value);
+      else setQuickTarget(btn.dataset.value);
+      closePicker(kind);
+    }));
+}
+
+function updatePickerTrigger(kind, id) {
+  const value = variant(id);
+  const logo = $(`quick-${kind}-logo`);
+  const name = $(`quick-${kind}-name`);
+  if (logo) {
+    logo.src = value.logo || "/favicon.svg";
+    logo.alt = "";
+  }
+  if (name) name.textContent = value.label;
+}
+
+function openPicker(kind) {
+  closePicker(kind === "source" ? "target" : "source");
+  const menu = $(`quick-${kind}-formats`);
+  const trigger = $(`quick-${kind}-trigger`);
+  if (!menu || !trigger) return;
+  menu.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  const search = $(`quick-${kind}-search`);
+  if (search) {
+    search.value = "";
+    renderPickerOptions(kind, kind === "source" ? quickSource : quickTarget);
+    search.focus();
+  }
+}
+
+function closePicker(kind) {
+  const menu = $(`quick-${kind}-formats`);
+  const trigger = $(`quick-${kind}-trigger`);
+  if (menu) menu.hidden = true;
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+}
+
+function wirePicker(kind) {
+  $(`quick-${kind}-trigger`)?.addEventListener("click", () => {
+    const menu = $(`quick-${kind}-formats`);
+    if (menu && menu.hidden) openPicker(kind);
+    else closePicker(kind);
+  });
+  $(`quick-${kind}-search`)?.addEventListener("input", () =>
+    renderPickerOptions(kind, kind === "source" ? quickSource : quickTarget));
+  $(`quick-${kind}-formats`)?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { closePicker(kind); $(`quick-${kind}-trigger`).focus(); }
+  });
+}
+wirePicker("source");
+wirePicker("target");
+document.addEventListener("click", (event) => {
+  for (const kind of ["source", "target"]) {
+    const picker = $(`quick-${kind}-picker`);
+    if (picker && !picker.contains(event.target)) closePicker(kind);
+  }
+});
+
 function setQuickSource(id) {
-  if (!id || id === quickSource) { renderQuickChips(); return; }
-  quickSource = id;
-  quickSelectedId = null;
+  if (!id) return;
+  if (id !== quickSource) {
+    quickSource = id;
+    quickSelectedId = null;
+    loadQuickSessions();
+  }
   renderQuickChips();
   updateQuickSummary();
-  loadQuickSessions();
 }
 
 function setQuickTarget(id) {
@@ -340,21 +423,25 @@ function selectedQuickSession() {
   return quickSessions.find((e) => e.catalog_id === quickSelectedId) || null;
 }
 
-function updateQuickSummary() {
+function setQuickButton(label, disabled) {
   const btn = $("btn-quick-transfer");
+  if (!btn) return;
+  btn.disabled = disabled;
+  btn.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>${esc(label)}`;
+}
+
+function updateQuickSummary() {
   const summary = $("quick-summary");
-  if (!btn || !summary) return;
+  if (!summary) return;
   const entry = selectedQuickSession();
   if (!entry) {
-    btn.disabled = true;
-    btn.textContent = "Select a session first";
+    setQuickButton("Select a session first", true);
     summary.textContent = quickSessions.length
       ? "Choose a session above, then pick a destination."
       : "Choose your harness and refresh the session list.";
     return;
   }
-  btn.disabled = false;
-  btn.textContent = `Transfer to ${variant(quickTarget).label}`;
+  setQuickButton(`Transfer to ${variant(quickTarget).label}`, false);
   const title = entry.title || entry.session_id || entry.filename_session_id || "session";
   summary.textContent =
     `${variant(quickSource).label} → ${variant(quickTarget).label} · ${title}`;
@@ -368,22 +455,47 @@ function renderQuickSessions() {
     ? quickSessions.filter((e) => [e.title, e.session_id, e.filename_session_id, e.catalog_id]
         .some((v) => String(v || "").toLowerCase().includes(filter)))
     : quickSessions;
+  const count = $("quick-sessions-count");
+  if (count) count.textContent = String(filtered.length);
   list.innerHTML = filtered.map((entry) => {
     const title = entry.title || entry.session_id || entry.filename_session_id || "Untitled session";
-    const meta = [entry.session_id || entry.filename_session_id,
+    const meta = [
+      entry.session_id || entry.filename_session_id,
       entry.started_at ? new Date(entry.started_at).toLocaleString() : null,
-      entry.kind, entry.status].filter(Boolean).join(" · ");
+      entry.kind,
+      entry.status,
+    ].filter(Boolean);
     const checked = entry.catalog_id === quickSelectedId ? " checked" : "";
-    return `<label class="quick-session">` +
-      `<input type="radio" name="quick-session" value="${esc(entry.catalog_id)}"${checked}>` +
-      `<span><span class="quick-session-title">${esc(title)}</span>` +
-      `<span class="quick-session-meta">${esc(meta)}</span></span></label>`;
+    const inputId = `quick-session-${entry.catalog_id}`;
+    return `<div class="quick-session" data-catalog-id="${esc(entry.catalog_id)}">
+      <input class="session-radio" type="radio" id="${esc(inputId)}"
+             name="quick-session" value="${esc(entry.catalog_id)}"${checked}>
+      <label class="session-body" for="${esc(inputId)}">
+        <span class="session-title">${esc(title)}</span>
+        <span class="session-meta">${meta.map((part) =>
+          `<span>${esc(part)}</span>`).join('<span class="sep">·</span>')}</span>
+        <span class="session-preview is-loading" data-preview="${esc(entry.catalog_id)}">
+          Loading preview…</span>
+      </label>
+      <button type="button" class="icon-btn session-more" data-conversation="${esc(entry.catalog_id)}"
+              title="Show conversation" aria-label="Show conversation">
+        <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+      </button>
+    </div>`;
   }).join("");
+  list.querySelectorAll(".session-radio").forEach((input) =>
+    input.addEventListener("change", () => {
+      quickSelectedId = input.value;
+      updateQuickSummary();
+    }));
+  list.querySelectorAll("[data-conversation]").forEach((btn) =>
+    btn.addEventListener("click", () => openConversation(btn.dataset.conversation, false)));
+  loadSessionPreviews(filtered.slice(0, 8).map((entry) => entry.catalog_id));
   const empty = $("quick-sessions-empty");
   if (quickSessions.length === 0) {
     empty.hidden = false;
     empty.textContent = `No ${variant(quickSource).label} sessions found yet. ` +
-      "Click “Refresh sessions” to scan your agent homes.";
+      "Click “Refresh” to scan your agent homes.";
   } else if (filtered.length === 0) {
     empty.hidden = false;
     empty.textContent = "No sessions match your filter.";
@@ -391,6 +503,103 @@ function renderQuickSessions() {
     empty.hidden = true;
   }
 }
+
+/* ---------------- conversation previews ---------------- */
+const previewCache = new Map();
+let previewQueue = Promise.resolve();
+
+function loadSessionPreviews(ids) {
+  for (const id of ids) {
+    if (previewCache.has(id)) {
+      paintPreview(id);
+      continue;
+    }
+    previewQueue = previewQueue.then(async () => {
+      try {
+        const payload = await apiPost("/api/preview", withCatalog({ catalog_id: id }));
+        previewCache.set(id, payload);
+      } catch (err) {
+        previewCache.set(id, { error: err.message });
+      }
+      paintPreview(id);
+    });
+  }
+}
+
+function paintPreview(id) {
+  const data = previewCache.get(id);
+  const el = document.querySelector(`[data-preview="${CSS.escape(id)}"]`);
+  if (!el || !data) return;
+  el.classList.remove("is-loading");
+  if (data.error) {
+    el.textContent = "Preview unavailable.";
+    return;
+  }
+  if (!data.supported) {
+    el.textContent = data.reason || "Preview is not supported for this harness.";
+    return;
+  }
+  const first = (data.messages || [])[0];
+  if (!first) {
+    el.textContent = "No readable messages in this session.";
+    return;
+  }
+  const oneLine = first.text.replace(/\s+/g, " ");
+  el.textContent = `${first.role === "assistant" ? "Agent: " : ""}${oneLine.slice(0, 160)}`;
+  el.title = oneLine;
+}
+
+let conversationCatalogId = null;
+async function openConversation(catalogId, full) {
+  conversationCatalogId = catalogId;
+  $("conversation-modal").hidden = false;
+  $("btn-conversation-close").focus();
+  const body = $("conversation-body");
+  const meta = $("conversation-meta");
+  const more = $("btn-conversation-more");
+  body.innerHTML = '<p class="quick-status"><span class="spinner" aria-hidden="true"></span>' +
+    "Loading conversation…</p>";
+  meta.textContent = "";
+  $("conversation-title").textContent = "Conversation";
+  more.hidden = true;
+  try {
+    const data = await apiPost("/api/preview", withCatalog({ catalog_id: catalogId, full }));
+    if (!data.supported) {
+      body.innerHTML = `<p class="hint">${esc(data.reason || "Preview is not supported.")}</p>`;
+      return;
+    }
+    $("conversation-title").textContent = data.title || "Conversation";
+    const parts = [data.session_id, data.started_at, data.cwd].filter(Boolean);
+    if (data.total_messages) {
+      parts.push(`${(data.messages || []).length} of ${data.total_messages} messages`);
+    }
+    meta.textContent = parts.join(" · ");
+    body.innerHTML = (data.messages || []).map((message) => `
+      <div class="conversation-message is-${esc(message.role)}">
+        <span class="role">
+          <svg class="icon" aria-hidden="true"><use href="#${message.role === "user" ? "i-upload" : "i-chat"}"/></svg>
+          ${esc(message.role)}</span>
+        <div class="text">${esc(message.text)}</div>
+        ${message.truncated ? '<div class="more-note">Message truncated.</div>' : ""}
+      </div>`).join("") || '<p class="hint">No readable messages.</p>';
+    more.hidden = full || !data.truncated;
+  } catch (err) {
+    body.innerHTML = `<div class="error-box"><strong>Could not load the conversation</strong>` +
+      `<span>${esc(err.message)}</span></div>`;
+  }
+}
+
+function closeConversation() {
+  $("conversation-modal").hidden = true;
+  conversationCatalogId = null;
+}
+$("btn-conversation-close").addEventListener("click", closeConversation);
+$("conversation-modal").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) closeConversation();
+});
+$("btn-conversation-more").addEventListener("click", () => {
+  if (conversationCatalogId) openConversation(conversationCatalogId, true);
+});
 
 function showQuickSessionsError(err) {
   const box = $("quick-sessions-error");
@@ -840,7 +1049,7 @@ function renderCatalogRows(entries) {
   body.innerHTML = entries.map((entry, index) => {
     const title = entry.title || entry.session_id || entry.filename_session_id || "—";
     return `<tr>
-      <td><span class="fmt-chip">${esc(entry.format || "—")}</span></td>
+      <td><span class="fmt-chip"><img src="${esc(logoFor(entry.format))}" alt="">${esc(entry.format || "—")}</span></td>
       <td class="title-cell" title="${esc(title)}">${esc(title)}</td>
       <td>${esc(entry.kind || "—")}</td>
       <td>${esc(entry.status || "—")}</td>
@@ -992,7 +1201,7 @@ async function loadCatalogRoots() {
     }
     box.innerHTML = roots.map((root) => `
       <div class="root-row">
-        <span class="fmt-chip">${esc(root.format || "—")}</span>
+        <span class="fmt-chip"><img src="${esc(logoFor(root.format))}" alt="">${esc(root.format || "—")}</span>
         <span class="mono">${esc(root.path || "—")}</span>
         <span class="hint">#${esc(root.id)} · ${esc(root.source || "")} · ${esc(root.last_scan_status || "not scanned")}</span>
         <button type="button" class="btn btn-danger-ghost btn-small" data-root-remove="${esc(root.id)}">Remove</button>
@@ -1055,14 +1264,14 @@ function formatTiles() {
     const variants = Array.isArray(f.variants) && f.variants.length > 1 ? f.variants : null;
     if (!variants) {
       tiles.push({
-        key: f.id, label: f.label, formatId: f.id,
+        key: f.id, label: f.label, formatId: f.id, logo: f.logo,
         source: f.source, target: f.target, note: f.note || "",
       });
       continue;
     }
     for (const v of variants) {
       tiles.push({
-        key: v.id, label: v.label, formatId: v.format,
+        key: v.id, label: v.label, formatId: v.format, logo: v.logo || f.logo,
         source: v.source, target: v.target, note: f.note || "",
       });
     }
@@ -1078,8 +1287,13 @@ function renderFormats(filterText = "") {
   $("formats-empty").hidden = list.length !== 0;
   grid.innerHTML = list.map((t) => `
     <article class="format-tile">
-      <h3>${esc(t.label)}</h3>
-      <span class="fid">${esc(t.key)}</span>
+      <div class="format-tile-head">
+        <img class="harness-logo" src="${esc(t.logo || "/favicon.svg")}" alt="" width="26" height="26">
+        <div>
+          <h3>${esc(t.label)}</h3>
+          <span class="fid">${esc(t.key)}</span>
+        </div>
+      </div>
       ${t.note ? `<p>${esc(t.note)}</p>` : ""}
       <div class="route-tags">
         ${t.source ? `<span class="route-tag">SOURCE</span>` : ""}
@@ -1129,11 +1343,80 @@ $("btn-activity-clear").addEventListener("click", async () => {
   toast("Activity history cleared.");
 });
 
+/* ---------------- theme & sidebar ---------------- */
+const THEME_KEY = "sessionMigrateConsole.theme";
+const SIDEBAR_KEY = "sessionMigrateConsole.sidebarCollapsed";
+const THEME_ORDER = ["system", "light", "dark"];
+const THEME_ICONS = { system: "i-monitor", light: "i-sun", dark: "i-moon" };
+let themePreference = "system";
+const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme(preference, { persist = true } = {}) {
+  themePreference = THEME_ORDER.includes(preference) ? preference : "system";
+  const dark = themePreference === "dark" ||
+    (themePreference === "system" && darkMedia.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.themePreference = themePreference;
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, themePreference); } catch { /* ignore */ }
+  }
+  $("theme-icon-use")?.setAttribute("href", `#${THEME_ICONS[themePreference]}`);
+  const button = $("theme-toggle");
+  if (button) {
+    button.title = `Theme: ${themePreference}`;
+    button.setAttribute("aria-label", `Theme: ${themePreference}`);
+  }
+}
+$("theme-toggle")?.addEventListener("click", () => {
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(themePreference) + 1) % THEME_ORDER.length];
+  applyTheme(next);
+});
+darkMedia.addEventListener("change", () => {
+  if (themePreference === "system") applyTheme("system", { persist: false });
+});
+
+function setSidebarCollapsed(collapsed) {
+  $("app").classList.toggle("is-collapsed", collapsed);
+  const button = $("btn-sidebar-toggle");
+  if (button) {
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    button.setAttribute("aria-label", button.title);
+  }
+  try { localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"); } catch { /* ignore */ }
+}
+$("btn-sidebar-toggle")?.addEventListener("click", () =>
+  setSidebarCollapsed(!$("app").classList.contains("is-collapsed")));
+
+function setMobileSidebar(open) {
+  $("sidebar").classList.toggle("is-open", open);
+  $("sidebar-backdrop").hidden = !open;
+  $("btn-sidebar-mobile")?.setAttribute("aria-expanded", String(open));
+}
+$("btn-sidebar-mobile")?.addEventListener("click", () =>
+  setMobileSidebar(!$("sidebar").classList.contains("is-open")));
+$("sidebar-backdrop")?.addEventListener("click", () => setMobileSidebar(false));
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (!$("conversation-modal").hidden) { closeConversation(); return; }
+  if ($("sidebar").classList.contains("is-open")) setMobileSidebar(false);
+});
+
 /* ---------------- init ---------------- */
 (function init() {
   let savedCatalog = "";
-  try { savedCatalog = localStorage.getItem("sessionMigrateConsole.catalogPath") || ""; } catch { /* ignore */ }
+  let savedTheme = "system";
+  let savedSidebar = "0";
+  try {
+    savedCatalog = localStorage.getItem("sessionMigrateConsole.catalogPath") || "";
+    savedTheme = localStorage.getItem(THEME_KEY) || "system";
+    savedSidebar = localStorage.getItem(SIDEBAR_KEY) || "0";
+  } catch { /* ignore */ }
   $("settings-catalog-path").value = savedCatalog;
+  applyTheme(savedTheme, { persist: false });
+  setSidebarCollapsed(savedSidebar === "1");
+  setMobileSidebar(false);
   populateSelects(FALLBACK_FORMATS);
   renderHistory();
   setTransferMode("catalog_id");

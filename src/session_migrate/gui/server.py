@@ -27,16 +27,18 @@ import sys
 import threading
 import time
 import webbrowser
-from collections import deque
+from collections import OrderedDict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from session_migrate import __version__
-from session_migrate.catalog import default_catalog_path
+from session_migrate.catalog import Catalog, default_catalog_path
+from session_migrate.conversion import load_session
+from session_migrate.errors import SessionMigrateError
 from session_migrate.formats import antigravity
-from session_migrate.model import AgentFormat, TargetFormat
+from session_migrate.model import AgentFormat, EventKind, Role, TargetFormat
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _SRC_DIR = Path(__file__).resolve().parents[2]
@@ -64,6 +66,27 @@ FORMAT_LABELS: dict[str, str] = {
     "devin": "Devin",
 }
 
+FORMAT_LOGOS: dict[str, str] = {
+    "claude": "claude-code.svg",
+    "codex": "codex.svg",
+    "pi": "pi.svg",
+    "omp": "oh-my-pi.svg",
+    "opencode": "opencode.svg",
+    "copilot": "copilot.svg",
+    "antigravity": "antigravity.svg",
+    "cursor": "cursor.svg",
+    "vibe": "mistral-vibe.svg",
+    "muse": "muse.svg",
+    "qwen": "qwen-code.svg",
+    "kimi": "kimi-code.svg",
+    "grok": "grok.svg",
+    "kilo": "kilo-code.svg",
+    "openhands": "openhands.svg",
+    "hermes": "hermes-agent.png",
+    "mastracode": "mastracode.svg",
+    "devin": "devin.png",
+}
+
 FORMAT_NOTES: dict[str, str] = {
     "antigravity": "Reads the Desktop app store too; importing targets the CLI.",
     "cursor": "Experimental, text-only, pinned to one exact Cursor build.",
@@ -89,6 +112,11 @@ _JOBS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
 _JOB_COUNTER = 0
 
+# Bounded cache of conversation previews, keyed by path, mtime, size, and mode.
+_PREVIEW_CACHE: OrderedDict[tuple[str, int, int, bool], dict[str, Any]] = OrderedDict()
+_PREVIEW_CACHE_LOCK = threading.Lock()
+_PREVIEW_CACHE_SIZE = 8
+
 
 def _record_history(op: str, ok: bool, summary: str) -> dict[str, Any]:
     global _HISTORY_COUNTER
@@ -112,6 +140,7 @@ def _antigravity_variants() -> list[dict[str, Any]]:
     validated writer), so only the CLI variant is offered as a target.
     """
 
+    logo = _logo("antigravity")
     return [
         {
             "id": "antigravity-cli",
@@ -120,6 +149,7 @@ def _antigravity_variants() -> list[dict[str, Any]]:
             "root": str(antigravity.app_data_home()),
             "source": True,
             "target": True,
+            "logo": logo,
         },
         {
             "id": "antigravity-desktop",
@@ -128,8 +158,14 @@ def _antigravity_variants() -> list[dict[str, Any]]:
             "root": str(antigravity.desktop_data_home()),
             "source": True,
             "target": False,
+            "logo": logo,
         },
     ]
+
+
+def _logo(format_id: str) -> str:
+    filename = FORMAT_LOGOS.get(format_id)
+    return f"/static/logos/{filename}" if filename else ""
 
 
 def format_catalog() -> list[dict[str, Any]]:
@@ -141,6 +177,7 @@ def format_catalog() -> list[dict[str, Any]]:
             "source": value in _AGENT_VALUES,
             "target": value in _TARGET_VALUES,
             "note": FORMAT_NOTES.get(value, ""),
+            "logo": _logo(value),
             "variants": _antigravity_variants() if value == "antigravity" else [],
         }
         for value in FORMAT_LABELS
@@ -155,6 +192,7 @@ def format_catalog() -> list[dict[str, Any]]:
                     "root": None,
                     "source": entry["source"],
                     "target": entry["target"],
+                    "logo": entry["logo"],
                 }
             ]
     return formats
@@ -219,6 +257,122 @@ def run_cli(
         "stderr": proc.stderr,
         "command": cmd[3:],
     }
+
+
+def _preview_messages(session: Any, *, full: bool) -> dict[str, Any]:
+    """Bounded user/assistant text for the conversation preview.
+
+    Thinking, tool payloads, and system context are never included, so the
+    preview cannot leak private reasoning or privileged instructions.
+    """
+
+    messages = []
+    for event in session.events:
+        if event.kind != EventKind.MESSAGE or event.role not in {Role.USER, Role.ASSISTANT}:
+            continue
+        text = (event.text or "").strip()
+        if text:
+            messages.append({"role": event.role.value, "text": text, "timestamp": event.timestamp})
+    total = len(messages)
+    limit = 200 if full else 3
+    per_message = 4000 if full else 280
+    max_chars = 60_000 if full else 800
+    kept: list[dict[str, Any]] = []
+    used = 0
+    for message in messages[:limit]:
+        room = max_chars - used
+        if room <= 0:
+            break
+        text = message["text"]
+        truncated = len(text) > per_message
+        text = text[:per_message]
+        if len(text) > room:
+            text = text[:room]
+            truncated = True
+        if not text:
+            break
+        used += len(text)
+        kept.append({**message, "text": text, "truncated": truncated})
+    return {
+        "messages": kept,
+        "total_messages": total,
+        "truncated": len(kept) < total or any(m["truncated"] for m in kept),
+    }
+
+
+def preview_session(body: dict[str, Any]) -> dict[str, Any]:
+    """On-demand conversation preview for one catalog entry (read-only)."""
+
+    catalog_id = str(body.get("catalog_id") or "").strip()
+    if not catalog_id:
+        raise ApiError(400, "A catalog ID is required.")
+    full = bool(body.get("full"))
+    catalog_file = Path(_catalog_path(body) or default_catalog_path()).expanduser()
+    with Catalog(catalog_file) as catalog:
+        try:
+            entry = catalog.get_session(catalog_id, include_paths=True)
+        except SessionMigrateError as exc:
+            raise ApiError(422, str(exc)) from exc
+        try:
+            source = catalog.session_source_for_transfer(catalog_id)
+        except SessionMigrateError as exc:
+            # Corrupt or otherwise non-transferable rows are normal in a live
+            # catalog; the page shows the reason instead of a failed request.
+            return {
+                "ok": True,
+                "supported": False,
+                "title": entry.title,
+                "reason": str(exc),
+            }
+    if source.path is None:
+        return {
+            "ok": True,
+            "supported": False,
+            "title": entry.title,
+            "reason": "This harness keeps sessions in a shared database; "
+            "inline preview is not supported for it yet.",
+        }
+    try:
+        info = source.path.stat()
+    except OSError:
+        # A stale catalog row (deleted or moved file) is normal in a live
+        # catalog; answer softly so the page shows a reason instead of a
+        # failed request.
+        return {
+            "ok": True,
+            "supported": False,
+            "title": entry.title,
+            "reason": "The session file is no longer available; refresh the catalog.",
+        }
+    key = (str(source.path), info.st_mtime_ns, info.st_size, full)
+    with _PREVIEW_CACHE_LOCK:
+        cached = _PREVIEW_CACHE.get(key)
+        if cached is not None:
+            _PREVIEW_CACHE.move_to_end(key)
+    if cached is None:
+        try:
+            session = load_session(source.path, source.format)
+        except SessionMigrateError as exc:
+            return {
+                "ok": True,
+                "supported": False,
+                "title": entry.title,
+                "reason": f"Could not read the session: {exc}",
+            }
+        cached = _preview_messages(session, full=full)
+        cached.update(
+            {
+                "title": session.title or entry.title,
+                "session_id": session.session_id,
+                "started_at": session.started_at,
+                "cwd": str(session.cwd) if session.cwd else None,
+            }
+        )
+        with _PREVIEW_CACHE_LOCK:
+            _PREVIEW_CACHE[key] = cached
+            while len(_PREVIEW_CACHE) > _PREVIEW_CACHE_SIZE:
+                _PREVIEW_CACHE.popitem(last=False)
+    return {"ok": True, "supported": True, **cached}
 
 
 def _job_snapshot(job: dict[str, Any]) -> dict[str, Any]:
@@ -744,6 +898,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         if path == "/api/catalog/roots":
             self._catalog_roots(body, timeout)
+            return
+
+        if path == "/api/preview":
+            self._send_json(200, preview_session(body))
             return
 
         if path == "/api/pick":

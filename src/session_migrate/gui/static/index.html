@@ -3,116 +3,217 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Session Migrate Console — Badgertronics</title>
+<title>Session Migrate Console</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
-<div class="app">
-  <aside class="sidebar" aria-label="Primary">
-    <div class="brand">
-      <img src="/favicon.svg" alt="" width="40" height="40">
-      <div>
-        <p class="brand-name">Session Migrate</p>
-        <p class="brand-sub">Console · Badgertronics</p>
+
+<svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 9h14m0 0-4-4m4 4-4 4M20 15H6m0 0 4-4m-4 4 4 4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12h15l-4-4m4 4-4 4M20 12H5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 19V8m0 0 4 4m-4-4-4 4M5 5h14"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></symbol>
+    <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8 8 0 0 1 10.5 4a8 8 0 1 0 9.5 9.5Z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="11.5" rx="2"/><path d="M9 20h6m-3-3.5V20"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 5.5v-.8a1.7 1.7 0 0 0-1.7-1.7H5.7A1.7 1.7 0 0 0 4 4.7v8.1a1.7 1.7 0 0 0 1.7 1.7h.8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.3"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.3"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 12a7.5 7.5 0 0 1-10.9 6.7L4.5 20l1.3-4.6A7.5 7.5 0 1 1 20 12Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4 4v13h-11v-17Z"/><path d="M13 3.5v4.5h4.5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17V6.5Z"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M13 15h4"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19 5l-8 8M17.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7.5A1.5 1.5 0 0 1 6 6h4.5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h10m4 0h2M4 16h4m4 0h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6V4.5h5V6M7 6.5l1 13h8l1-13"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.5 2.5 2.5 4.8-5.3"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Primary">
+    <div class="sidebar-head">
+      <div class="brand">
+        <img src="/favicon.svg" alt="" width="34" height="34">
+        <span class="brand-text">
+          <span class="brand-name">Session Migrate</span>
+          <span class="brand-sub">Console</span>
+        </span>
       </div>
+      <button type="button" class="icon-btn sidebar-toggle" id="btn-sidebar-toggle"
+              aria-label="Collapse sidebar" title="Collapse sidebar" aria-expanded="true">
+        <svg class="icon" aria-hidden="true"><use href="#i-panel-left"/></svg>
+      </button>
     </div>
     <nav class="nav" id="main-nav">
       <button type="button" class="nav-item is-active" data-nav="overview" aria-current="page">
-        <span class="nav-dot" aria-hidden="true"></span>Quick Transfer</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>
+        <span class="nav-label">Quick Transfer</span></button>
       <button type="button" class="nav-item" data-nav="inspect">
-        <span class="nav-dot" aria-hidden="true"></span>Inspect</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <span class="nav-label">Inspect</span></button>
       <button type="button" class="nav-item" data-nav="convert">
-        <span class="nav-dot" aria-hidden="true"></span>Convert</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>
+        <span class="nav-label">Convert</span></button>
       <button type="button" class="nav-item" data-nav="import">
-        <span class="nav-dot" aria-hidden="true"></span>Import</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+        <span class="nav-label">Import</span></button>
       <button type="button" class="nav-item" data-nav="transfer">
-        <span class="nav-dot" aria-hidden="true"></span>Transfer</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>
+        <span class="nav-label">Transfer</span></button>
       <button type="button" class="nav-item" data-nav="catalog">
-        <span class="nav-dot" aria-hidden="true"></span>Catalog</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-database"/></svg>
+        <span class="nav-label">Catalog</span></button>
       <button type="button" class="nav-item" data-nav="formats">
-        <span class="nav-dot" aria-hidden="true"></span>Formats</button>
+        <svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>
+        <span class="nav-label">Formats</span></button>
       <button type="button" class="nav-item" data-nav="activity">
-        <span class="nav-dot" aria-hidden="true"></span>Activity
+        <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+        <span class="nav-label">Activity</span>
         <span class="nav-count" id="nav-activity-count" hidden>0</span></button>
     </nav>
     <div class="sidebar-foot">
-      <label class="field-label" for="settings-catalog-path">Catalog database</label>
-      <input id="settings-catalog-path" type="text" spellcheck="false"
-             placeholder="Default catalog location">
-      <p class="hint">Leave empty for the default private catalog.
-        Saved only in this browser.</p>
-      <button type="button" class="btn btn-ghost btn-small" id="btn-settings-save">
-        Save catalog setting</button>
       <p class="engine-status" id="engine-status" role="status">
         <span class="status-dot is-unknown" id="engine-dot" aria-hidden="true"></span>
-        <span id="engine-text">Connecting to engine…</span>
+        <span id="engine-text" class="nav-label">Connecting…</span>
       </p>
-      <p class="credit">Fork of <a href="https://github.com/xhluca/session-migrate"
+      <p class="credit nav-label">Fork of <a href="https://github.com/xhluca/session-migrate"
         target="_blank" rel="noreferrer">xhluca/session-migrate</a></p>
     </div>
   </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
 
   <main class="main" id="main" tabindex="-1">
     <header class="topbar">
-      <div>
-        <h1 id="page-title">Transfer a session</h1>
-        <p id="page-subtitle">Pick your harness, choose a session, pick the
-          destination — then transfer.</p>
+      <div class="topbar-heading">
+        <button type="button" class="icon-btn topbar-menu" id="btn-sidebar-mobile"
+                aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div>
+          <h1 id="page-title">Transfer a session</h1>
+          <p id="page-subtitle" class="subtitle">Pick your harness, choose a session,
+            pick the destination — then transfer.</p>
+        </div>
       </div>
       <div class="topbar-actions">
         <span class="pill" id="pill-version">engine —</span>
+        <button type="button" class="icon-btn" id="theme-toggle"
+                aria-label="Theme: system" title="Theme: system">
+          <svg class="icon theme-icon" aria-hidden="true"><use id="theme-icon-use" href="#i-monitor"/></svg>
+        </button>
       </div>
     </header>
 
-    <!-- ============ OVERVIEW / QUICK TRANSFER ============ -->
+    <!-- ============ QUICK TRANSFER ============ -->
     <section class="page is-active" data-page="overview" aria-labelledby="page-title">
       <div class="quick-wrap">
-        <section class="quick-step panel" aria-labelledby="quick-step1">
-          <h2 id="quick-step1"><span class="step-num" aria-hidden="true">1</span>
-            Your current harness</h2>
-          <div id="quick-source-formats" class="quick-formats" role="group"
-               aria-label="Source harness"></div>
-        </section>
-
-        <section class="quick-step panel" aria-labelledby="quick-step2">
-          <div class="quick-step-head">
-            <h2 id="quick-step2"><span class="step-num" aria-hidden="true">2</span>
-              Choose a session</h2>
-            <button type="button" class="btn btn-secondary btn-small"
-                    id="btn-quick-refresh">Refresh sessions</button>
+        <div class="transfer-card">
+          <div class="transfer-pickers">
+            <div class="picker-block">
+              <span class="picker-label">
+                <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>From harness</span>
+              <div class="harness-picker" id="quick-source-picker">
+                <button type="button" class="harness-trigger" id="quick-source-trigger"
+                        aria-haspopup="listbox" aria-expanded="false">
+                  <img class="harness-logo" id="quick-source-logo" alt="" width="22" height="22">
+                  <span class="harness-name" id="quick-source-name">Claude Code</span>
+                  <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                </button>
+                <div class="harness-menu" id="quick-source-formats" role="listbox"
+                     aria-label="Source harness" hidden>
+                  <div class="harness-search">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input id="quick-source-search" type="search" placeholder="Filter harnesses"
+                           aria-label="Filter source harnesses">
+                  </div>
+                  <div class="harness-options" id="quick-source-options"></div>
+                </div>
+              </div>
+            </div>
+            <div class="transfer-arrow" aria-hidden="true">
+              <svg class="icon"><use href="#i-arrow-right"/></svg>
+            </div>
+            <div class="picker-block">
+              <span class="picker-label">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>To harness</span>
+              <div class="harness-picker" id="quick-target-picker">
+                <button type="button" class="harness-trigger" id="quick-target-trigger"
+                        aria-haspopup="listbox" aria-expanded="false">
+                  <img class="harness-logo" id="quick-target-logo" alt="" width="22" height="22">
+                  <span class="harness-name" id="quick-target-name">Codex</span>
+                  <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                </button>
+                <div class="harness-menu" id="quick-target-formats" role="listbox"
+                     aria-label="Destination harness" hidden>
+                  <div class="harness-search">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input id="quick-target-search" type="search" placeholder="Filter harnesses"
+                           aria-label="Filter destination harnesses">
+                  </div>
+                  <div class="harness-options" id="quick-target-options"></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <label class="visually-hidden" for="quick-sessions-filter">Filter sessions</label>
-          <input id="quick-sessions-filter" type="search"
-                 placeholder="Filter by title or ID…">
+        </div>
+
+        <div class="panel sessions-panel">
+          <div class="panel-head">
+            <h2>
+              <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+              Sessions
+              <span class="count-badge" id="quick-sessions-count">0</span>
+            </h2>
+            <div class="panel-tools">
+              <label class="search-field" for="quick-sessions-filter">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="quick-sessions-filter" type="search" placeholder="Filter sessions">
+              </label>
+              <button type="button" class="btn btn-secondary btn-small" id="btn-quick-refresh">
+                <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
+            </div>
+          </div>
           <pre id="quick-refresh-log" class="job-log" hidden
                aria-live="polite" aria-label="Refresh progress"></pre>
-          <p id="quick-sessions-loading" class="quick-status">Loading sessions…</p>
+          <p id="quick-sessions-loading" class="quick-status">
+            <span class="spinner spinner-dark" aria-hidden="true"></span>Loading sessions…</p>
           <div id="quick-sessions-list" class="quick-sessions" role="radiogroup"
                aria-label="Sessions"></div>
           <p id="quick-sessions-empty" class="quick-status" hidden>
             No sessions found for this harness yet. Click
-            <strong>Refresh sessions</strong> to scan your agent homes.</p>
+            <strong>Refresh</strong> to scan your agent homes.</p>
           <div id="quick-sessions-error" class="error-box" hidden></div>
-        </section>
+        </div>
 
-        <section class="quick-step panel" aria-labelledby="quick-step3">
-          <h2 id="quick-step3"><span class="step-num" aria-hidden="true">3</span>
-            Destination harness</h2>
-          <div id="quick-target-formats" class="quick-formats" role="group"
-               aria-label="Destination harness"></div>
-        </section>
-
-        <div class="quick-action">
+        <div class="transfer-action">
           <p id="quick-summary" class="quick-summary" role="status">
-            Select a session to continue.</p>
+            Choose a session to continue.</p>
           <button type="button" class="btn btn-primary btn-quick"
-                  id="btn-quick-transfer" disabled>Select a session first</button>
-          <p class="hint">Creates a new native session in the destination
-            harness. Your source session is never modified, and existing
-            sessions are never overwritten. Warnings, if any, are shown
-            after the transfer.</p>
+                  id="btn-quick-transfer" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>
+            Select a session first</button>
         </div>
 
         <div id="quick-result" class="panel" hidden aria-live="polite"></div>
@@ -124,24 +225,27 @@
     <section class="page" data-page="inspect">
       <div class="work-grid">
         <form class="panel form-panel" id="form-inspect" novalidate>
-          <h2>Inspect a session file</h2>
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Inspect a session</h2>
           <p class="panel-note">Structural summary only: format, counts, hashes
             and timestamps. Conversation text is never read out.</p>
           <label class="field-label" for="inspect-path">Session path</label>
           <div class="path-row">
             <input id="inspect-path" type="text" spellcheck="false"
                    placeholder="C:\Users\you\.claude\projects\…\SESSION.jsonl">
-            <button type="button" class="btn btn-secondary" id="btn-inspect-pick">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-inspect-pick">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
           </div>
           <p class="field-error" id="inspect-path-error" hidden></p>
           <label class="field-label" for="inspect-format">Format override</label>
           <select id="inspect-format" class="format-select"></select>
           <p class="hint">“Auto-detect” is recommended. Choose a format only for
             ambiguous bundles (for example legacy OpenCode / Kilo exports).</p>
-          <button type="submit" class="btn btn-primary btn-run" id="btn-inspect">Inspect</button>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-inspect">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Inspect</button>
         </form>
         <div class="panel result-panel" aria-live="polite">
           <div id="inspect-empty" class="empty-state">
+            <svg class="icon empty-icon" aria-hidden="true"><use href="#i-search"/></svg>
             <p class="empty-title">Nothing inspected yet</p>
             <p>Choose a transcript and run Inspect. Try the bundled test fixture:
               <code>tests\fixtures\claude-2.1.209\basic.jsonl</code></p>
@@ -156,14 +260,15 @@
     <section class="page" data-page="convert">
       <div class="work-grid">
         <form class="panel form-panel" id="form-convert" novalidate>
-          <h2>Convert to a standalone file</h2>
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>Convert to a file</h2>
           <p class="panel-note">Writes a target artifact plus a
             <code>.session-migrate.json</code> manifest next to it. Nothing is
             installed into any agent home.</p>
           <label class="field-label" for="convert-path">Source session</label>
           <div class="path-row">
             <input id="convert-path" type="text" spellcheck="false" placeholder="Source transcript path">
-            <button type="button" class="btn btn-secondary" id="btn-convert-pick-source">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-convert-pick-source">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
           </div>
           <p class="field-error" id="convert-path-error" hidden></p>
           <div class="field-row">
@@ -179,11 +284,12 @@
           <label class="field-label" for="convert-output">Output file</label>
           <div class="path-row">
             <input id="convert-output" type="text" spellcheck="false" placeholder="New target file path">
-            <button type="button" class="btn btn-secondary" id="btn-convert-pick-output">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-convert-pick-output">
+              <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Browse</button>
           </div>
           <p class="field-error" id="convert-output-error" hidden></p>
           <details class="advanced">
-            <summary>Advanced options</summary>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Advanced options</summary>
             <label class="field-label" for="convert-cwd">Target working directory</label>
             <input id="convert-cwd" type="text" spellcheck="false" placeholder="Stored in the target session">
             <label class="field-label" for="convert-session-id">New session ID</label>
@@ -202,10 +308,12 @@
             <input id="convert-target-cli-version" type="text" spellcheck="false"
                    placeholder="e.g. 2.0.22 for an OpenCode v2 bundle">
           </details>
-          <button type="submit" class="btn btn-primary btn-run" id="btn-convert">Convert file</button>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-convert">
+            <svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>Convert file</button>
         </form>
         <div class="panel result-panel" aria-live="polite">
           <div id="convert-empty" class="empty-state">
+            <svg class="icon empty-icon" aria-hidden="true"><use href="#i-repeat"/></svg>
             <p class="empty-title">No conversion yet</p>
             <p>The manifest, warnings and dropped-event counts will appear here.</p>
           </div>
@@ -219,14 +327,15 @@
     <section class="page" data-page="import">
       <div class="work-grid">
         <form class="panel form-panel" id="form-import" novalidate>
-          <h2>Import into a target tool</h2>
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Import into a harness</h2>
           <p class="panel-note">Converts and installs into the target agent’s
             native store. Existing sessions are never overwritten. Dry-run is
             on by default — keep it on for a first check.</p>
           <label class="field-label" for="import-path">Source session</label>
           <div class="path-row">
             <input id="import-path" type="text" spellcheck="false" placeholder="Source transcript path">
-            <button type="button" class="btn btn-secondary" id="btn-import-pick-source">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-import-pick-source">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
           </div>
           <p class="field-error" id="import-path-error" hidden></p>
           <div class="field-row">
@@ -249,7 +358,7 @@
             <span><strong>Dry run</strong> — validate and collision-check only, install nothing</span>
           </label>
           <details class="advanced">
-            <summary>Advanced options</summary>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Advanced options</summary>
             <label class="field-label" for="import-cwd">Target working directory</label>
             <input id="import-cwd" type="text" spellcheck="false">
             <label class="field-label" for="import-session-id">New session ID</label>
@@ -269,10 +378,12 @@
             <label class="field-label" for="import-target-cli">Target CLI executable</label>
             <input id="import-target-cli" type="text" spellcheck="false">
           </details>
-          <button type="submit" class="btn btn-primary btn-run" id="btn-import">Run import</button>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-import">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Run import</button>
         </form>
         <div class="panel result-panel" aria-live="polite">
           <div id="import-empty" class="empty-state">
+            <svg class="icon empty-icon" aria-hidden="true"><use href="#i-download"/></svg>
             <p class="empty-title">No import yet</p>
             <p>Run a dry-run first; the target path and collision check will be
               reported here before anything is installed.</p>
@@ -287,7 +398,7 @@
     <section class="page" data-page="transfer">
       <div class="work-grid">
         <form class="panel form-panel" id="form-transfer" novalidate>
-          <h2>Transfer a discovered session</h2>
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Transfer a discovered session</h2>
           <p class="panel-note">Find the session by catalog ID, by its title, or
             by its native ID — then import it into the target tool.</p>
           <div class="tabs" role="tablist" aria-label="Transfer mode">
@@ -324,7 +435,7 @@
             <span><strong>Dry run</strong> — validate only, install nothing</span>
           </label>
           <details class="advanced">
-            <summary>Advanced options</summary>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Advanced options</summary>
             <label class="field-label" for="transfer-source-home">Source home</label>
             <input id="transfer-source-home" type="text" spellcheck="false">
             <label class="field-label" for="transfer-source-cwd">Source working directory</label>
@@ -338,10 +449,12 @@
             <label class="field-label" for="transfer-session-id">New session ID</label>
             <input id="transfer-session-id" type="text" spellcheck="false" placeholder="Generated when empty">
           </details>
-          <button type="submit" class="btn btn-primary btn-run" id="btn-transfer">Run transfer</button>
+          <button type="submit" class="btn btn-primary btn-run" id="btn-transfer">
+            <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Run transfer</button>
         </form>
         <div class="panel result-panel" aria-live="polite">
           <div id="transfer-empty" class="empty-state">
+            <svg class="icon empty-icon" aria-hidden="true"><use href="#i-send"/></svg>
             <p class="empty-title">No transfer yet</p>
             <p>Results, the new session ID and any warnings will appear here.</p>
           </div>
@@ -356,7 +469,7 @@
       <div class="panel">
         <div class="panel-head">
           <div>
-            <h2>Session catalog</h2>
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg>Session catalog</h2>
             <p class="panel-note">Indexes native sessions across your agent homes.
               Titles and IDs only — never conversation bodies.</p>
           </div>
@@ -364,10 +477,14 @@
         <form id="form-catalog-search" class="catalog-toolbar" novalidate>
           <div class="catalog-search-main">
             <label class="field-label" for="catalog-query">Search titles / IDs</label>
-            <input id="catalog-query" type="search" placeholder='e.g. oauth refresh — every word must match'>
+            <div class="search-field wide">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="catalog-query" type="search"
+                     placeholder="e.g. oauth refresh — every word must match">
+            </div>
           </div>
           <div>
-            <label class="field-label" for="catalog-format">Format</label>
+            <label class="field-label" for="catalog-format">Harness</label>
             <select id="catalog-format" class="format-select"></select>
           </div>
           <div>
@@ -380,9 +497,12 @@
             </select>
           </div>
           <div class="catalog-buttons">
-            <button type="submit" class="btn btn-primary" id="btn-catalog-search">Search</button>
-            <button type="button" class="btn btn-secondary" id="btn-catalog-list">List all</button>
-            <button type="button" class="btn btn-secondary" id="btn-catalog-refresh">Refresh catalog</button>
+            <button type="submit" class="btn btn-primary" id="btn-catalog-search">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+            <button type="button" class="btn btn-secondary" id="btn-catalog-list">
+              <svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>List all</button>
+            <button type="button" class="btn btn-secondary" id="btn-catalog-refresh">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
           </div>
         </form>
         <div class="catalog-options">
@@ -397,9 +517,22 @@
           <div class="path-row grow">
             <input id="catalog-discover-under" type="text" spellcheck="false"
                    placeholder="Optional: discover agent homes under this folder on refresh">
-            <button type="button" class="btn btn-secondary" id="btn-catalog-pick-discover">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-catalog-pick-discover">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
           </div>
         </div>
+        <details class="advanced catalog-db-setting">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg>Catalog database</summary>
+          <label class="field-label" for="settings-catalog-path">Catalog database path</label>
+          <div class="path-row">
+            <input id="settings-catalog-path" type="text" spellcheck="false"
+                   placeholder="Default catalog location">
+            <button type="button" class="btn btn-secondary" id="btn-settings-save">
+              <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Save</button>
+          </div>
+          <p class="hint">Leave empty for the default private catalog.
+            Saved only in this browser.</p>
+        </details>
         <p class="catalog-status" id="catalog-status" role="status"></p>
         <pre id="catalog-refresh-log" class="job-log" hidden
              aria-live="polite" aria-label="Refresh progress"></pre>
@@ -408,7 +541,7 @@
           <table class="catalog-table">
             <thead>
               <tr>
-                <th scope="col">Format</th>
+                <th scope="col">Harness</th>
                 <th scope="col">Title</th>
                 <th scope="col">Kind</th>
                 <th scope="col">Status</th>
@@ -421,24 +554,28 @@
           </table>
         </div>
         <div id="catalog-empty" class="empty-state">
+          <svg class="icon empty-icon" aria-hidden="true"><use href="#i-database"/></svg>
           <p class="empty-title">Catalog is empty here</p>
-          <p>No rows loaded yet. Click <strong>Refresh catalog</strong> to scan
+          <p>No rows loaded yet. Click <strong>Refresh</strong> to scan
             the configured agent homes, then <strong>List all</strong>.</p>
         </div>
       </div>
 
       <div class="panel roots-panel">
-        <h2>Registered roots</h2>
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Registered roots</h2>
         <p class="panel-note">Extra agent homes the catalog scans on refresh.
           Removing a root removes only its catalog rows — native files stay.</p>
         <form id="form-root-add" class="root-add" novalidate>
           <div class="path-row grow">
             <input id="root-path" type="text" spellcheck="false" placeholder="Agent home / data root path">
-            <button type="button" class="btn btn-secondary" id="btn-root-pick">Browse…</button>
+            <button type="button" class="btn btn-secondary" id="btn-root-pick">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Browse</button>
           </div>
           <select id="root-format" class="format-select" aria-label="Root format"></select>
-          <button type="submit" class="btn btn-primary" id="btn-root-add">Add root</button>
-          <button type="button" class="btn btn-secondary" id="btn-root-list">Reload roots</button>
+          <button type="submit" class="btn btn-primary" id="btn-root-add">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add root</button>
+          <button type="button" class="btn btn-secondary" id="btn-root-list">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Reload</button>
         </form>
         <p class="field-error" id="root-error" hidden></p>
         <div id="roots-list"></div>
@@ -450,14 +587,17 @@
       <div class="panel">
         <div class="panel-head">
           <div>
-            <h2>Eighteen harnesses, one lane</h2>
-            <p class="panel-note">Every format below can be a source and a target —
-              324 ordered routes, including same-format portable rewrites.</p>
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Harnesses</h2>
+            <p class="panel-note">Every format can be a source and a target. Split
+              stores appear separately (Antigravity CLI / Desktop).</p>
           </div>
-          <input id="formats-filter" type="search" placeholder="Filter formats…" aria-label="Filter formats">
+          <label class="search-field" for="formats-filter">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="formats-filter" type="search" placeholder="Filter harnesses">
+          </label>
         </div>
         <div class="formats-grid" id="formats-grid"></div>
-        <p class="hint" id="formats-empty" hidden>No format matches that filter.</p>
+        <p class="hint" id="formats-empty" hidden>No harness matches that filter.</p>
       </div>
     </section>
 
@@ -466,13 +606,15 @@
       <div class="panel">
         <div class="panel-head">
           <div>
-            <h2>Activity log</h2>
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Activity log</h2>
             <p class="panel-note">Everything you ran in this browser, newest first.
               Stored locally in this browser only.</p>
           </div>
-          <button type="button" class="btn btn-danger-ghost" id="btn-activity-clear">Clear history</button>
+          <button type="button" class="btn btn-danger-ghost btn-small" id="btn-activity-clear">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Clear history</button>
         </div>
         <div id="activity-empty" class="empty-state">
+          <svg class="icon empty-icon" aria-hidden="true"><use href="#i-clock"/></svg>
           <p class="empty-title">No activity yet</p>
           <p>Inspections, conversions and catalog operations will be recorded here.</p>
         </div>
@@ -487,12 +629,33 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="details-title">
     <div class="modal-head">
       <h2 id="details-title">Catalog entry</h2>
-      <button type="button" class="btn btn-ghost btn-small" id="btn-details-close">Close</button>
+      <button type="button" class="icon-btn" id="btn-details-close" aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div id="details-body"></div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-secondary" id="btn-details-copy">Copy catalog ID</button>
-      <button type="button" class="btn btn-primary" id="btn-details-transfer">Transfer this session</button>
+      <button type="button" class="btn btn-secondary" id="btn-details-copy">
+        <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy catalog ID</button>
+      <button type="button" class="btn btn-primary" id="btn-details-transfer">
+        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Transfer this session</button>
+    </div>
+  </div>
+</div>
+
+<!-- Conversation preview modal -->
+<div class="modal-backdrop" id="conversation-modal" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true"
+       aria-labelledby="conversation-title">
+    <div class="modal-head">
+      <h2 id="conversation-title">Conversation</h2>
+      <button type="button" class="icon-btn" id="btn-conversation-close" aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="hint" id="conversation-meta"></p>
+    <div id="conversation-body" class="conversation-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="btn-conversation-more">
+        <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Show full conversation</button>
     </div>
   </div>
 </div>
